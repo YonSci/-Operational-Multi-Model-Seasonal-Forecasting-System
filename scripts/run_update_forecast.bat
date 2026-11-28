@@ -10,7 +10,18 @@ copy /y "%~f0" "%TEMP%\run_update_forecast_copy.bat" >nul
 :body
 cd /d D:\Operational-Multi-Model-Seasonal-Forecasting-System
 set PYTHONIOENCODING=utf-8
-echo ===== %DATE% %TIME% ===== >> outputs\update_forecast.log
+rem The log. If another process holds it open, cmd cannot append to it and every line below fails at once, with
+rem nothing logged: on 28 Nov 2026 two worker processes left behind by the 26 Nov run (the management scenarios,
+rem stopped at the time limit) held it, and two runs ended in under a second. The run then writes to a dated log
+rem beside it instead, and says so at the top. (crop_engine/proc.py now ends such leftovers; this is the safety net.)
+set LOG=outputs\update_forecast.log
+type nul >> %LOG% 2>nul || goto altlog
+goto logok
+:altlog
+for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss"') do set LOG=outputs\update_forecast_%%d.log
+echo outputs\update_forecast.log could not be opened (another process holds it open); this run logs to %LOG% >> %LOG%
+:logok
+echo ===== %DATE% %TIME% ===== >> %LOG%
 rem on main, take the latest merged code first (publishing needs the checkout to match origin/main).
 rem The data files the update regenerates are discarded first: left modified by a run that did not publish,
 rem they would block the pull and the run would go ahead on old code. The run rebuilds them anyway.
@@ -27,19 +38,19 @@ if not defined PULL_WAIT set PULL_WAIT=300
 set BRANCH=
 for /f %%b in ('git rev-parse --abbrev-ref HEAD') do set BRANCH=%%b
 if not "%BRANCH%"=="main" goto run
-git checkout -q -- %DATA_FILES% >> outputs\update_forecast.log 2>&1
-git clean -fq -- backend/forecast_runs frontend/public/tracker/data >> outputs\update_forecast.log 2>&1
+git checkout -q -- %DATA_FILES% >> %LOG% 2>&1
+git clean -fq -- backend/forecast_runs frontend/public/tracker/data >> %LOG% 2>&1
 set TRY=1
 :pull
-git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 pull -q --ff-only origin main >> outputs\update_forecast.log 2>&1
+git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 pull -q --ff-only origin main >> %LOG% 2>&1
 if not errorlevel 1 goto run
 if %TRY% GEQ %PULL_TRIES% goto nopull
-echo pull failed (try %TRY% of %PULL_TRIES%); trying again in %PULL_WAIT% s >> outputs\update_forecast.log
+echo pull failed (try %TRY% of %PULL_TRIES%); trying again in %PULL_WAIT% s >> %LOG%
 powershell -NoProfile -Command "Start-Sleep -Seconds %PULL_WAIT%"
 set /a TRY+=1
 goto pull
 :nopull
-echo pull failed %PULL_TRIES% times; update not run (the live data stays as it is; the next run tries again) >> outputs\update_forecast.log
+echo pull failed %PULL_TRIES% times; update not run (the live data stays as it is; the next run tries again) >> %LOG%
 exit /b 1
 :run
-.venv\Scripts\python.exe scripts\update_forecast.py --publish >> outputs\update_forecast.log 2>&1
+.venv\Scripts\python.exe scripts\update_forecast.py --publish >> %LOG% 2>&1
