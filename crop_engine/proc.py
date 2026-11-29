@@ -114,6 +114,29 @@ def release(job):
         _k32.CloseHandle(job)
 
 
+def full_speed():
+    """Opt this process out of Windows power throttling (EcoQoS). Windows applies it to processes it judges to be in
+    the background, such as the daily update started by Task Scheduler, and on a hybrid CPU (this PC's i7-1265U: 2
+    performance and 8 efficiency cores) it keeps them on the efficiency cores at a low clock: a pure-Python loop runs
+    2.5-3x slower. The crop runs took 700-1100 s of AquaCrop each on most nights and 120-290 s on others, and the crop
+    step did not fit its time limit. Called on import of crop_engine, so every crop-engine process (each step and its
+    pool workers) runs at full speed. Returns whether it was set (False elsewhere, or on a Windows without it)."""
+    if os.name != "nt":
+        return False
+    try:
+        class _THROTTLING(ctypes.Structure):
+            _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+        # PROCESS_POWER_THROTTLING_CURRENT_VERSION 1; EXECUTION_SPEED 1 controlled, its state 0: never throttled
+        state = _THROTTLING(1, 1, 0)
+        _k32.GetCurrentProcess.restype = wintypes.HANDLE
+        _k32.SetProcessInformation.restype = wintypes.BOOL
+        _k32.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+        return bool(_k32.SetProcessInformation(_k32.GetCurrentProcess(), 4,              # ProcessPowerThrottling
+                                               ctypes.byref(state), ctypes.sizeof(state)))
+    except Exception:                    # called on import of crop_engine: it must never stop the engine from loading
+        return False
+
+
 def run_until(cmd, end, **kw):
     """Run `cmd` until it ends or the wall clock passes `end` (time.time(); None: no limit). Returns its exit code, or
     None when it was stopped. Either way nothing it started is left running (on Windows; elsewhere its process group).

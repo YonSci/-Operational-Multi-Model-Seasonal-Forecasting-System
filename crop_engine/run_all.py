@@ -33,7 +33,7 @@ def run_until(cmd, env, end):
 
 
 TOPUP_MINUTES = 10   # the regional outlook's temperature top-up (Earth Engine; ~30 s): at most this, then files on disk
-GRID_MINUTES = 90    # the regional outlook (~35 min): at most this, so the weather-model runs after it keep their time
+GRID_MINUTES = 150   # the regional outlook (35-100 min): at most this, so the weather-model runs after it keep time
 
 
 def soonest(end, minutes):
