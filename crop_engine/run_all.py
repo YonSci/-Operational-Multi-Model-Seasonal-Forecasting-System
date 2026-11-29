@@ -14,40 +14,20 @@ Used by the daily update (scripts/update_forecast.py):
 import argparse
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
 
 from crop_engine import config as C
 from crop_engine import dashboard
-
-
-POLL = 15     # s: how often a running child is checked against the deadline
+from crop_engine import proc
 
 
 def run_until(cmd, env, end):
     """Run a child until it ends or the wall clock passes `end` (time.time(); None: no limit). Returns its exit code,
-    or None when it was stopped, with every process it started (the venv's python.exe on Windows is a launcher that
-    starts a second python).
-
-    The deadline is wall-clock time, checked every POLL seconds: subprocess.run(timeout=...) waits with Windows timers
-    that pause while the PC is in sleep or Modern Standby, so on 24 Nov 2026 a 240-minute limit set at 14:13 had not
-    expired at 20:10 (the laptop was in standby 17:42-19:57). After a standby the child is stopped at the first check."""
-    flags = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
-    p = subprocess.Popen(cmd, cwd=C.BASE, env=env, **flags)
-    while True:
-        try:
-            return p.wait(timeout=POLL)
-        except subprocess.TimeoutExpired:
-            if end is not None and time.time() >= end:
-                break
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
-    else:
-        os.killpg(p.pid, signal.SIGKILL)
-    p.wait()
-    return None
+    or None when it was stopped. Nothing it started is left running either way (crop_engine/proc.py: a kill-on-close
+    job on Windows; on 26-27 Nov 2026 two scenario workers left behind held the update log open for two days)."""
+    return proc.run_until(cmd, end, cwd=C.BASE, env=env)
 
 
 def regional_outlook(a, env, end):

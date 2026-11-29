@@ -44,6 +44,7 @@ import xarray as xr
 BASE_DIR = Path(__file__).resolve().parent.parent
 PY = sys.executable
 sys.path.insert(0, str(BASE_DIR / "scripts"))
+sys.path.append(str(BASE_DIR))             # crop_engine.proc (run_limited); last, so it shadows nothing
 import regions  # noqa: E402
 
 REGION = regions.get("kenya")
@@ -68,28 +69,13 @@ def log(msg):
 
 
 def run_limited(cmd, minutes, env, **kw):
-    """Run a step for at most `minutes` of wall-clock time; on time out stop it with every process it started (the
-    venv's python.exe on Windows is a launcher that starts a second python, which subprocess.run(timeout=...) would
-    leave running). Returns the exit code, or None when stopped.
-
-    The limit is checked against the clock every 15 s rather than given to p.wait(): Windows wait timers pause while
-    the PC is in sleep or Modern Standby, so a limit could run hours late (24 Nov 2026: standby 17:42-19:57)."""
-    flags = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
-    p = subprocess.Popen(cmd, env=env, **flags, **kw)
-    end = time.time() + minutes * 60
-    while True:
-        try:
-            return p.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            if time.time() < end:
-                continue
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
-        else:
-            import signal
-            os.killpg(p.pid, signal.SIGKILL)
-        p.wait()
-        return None
+    """Run a step for at most `minutes` of wall-clock time (checked against the clock, as Windows wait timers pause in
+    sleep or Modern Standby). Returns the exit code, or None when stopped. Whether it ends or is stopped, nothing it
+    started is left running: crop_engine/proc.py puts it in a kill-on-close job on Windows (the venv's python.exe is a
+    launcher that starts a second python, and a step's pool workers left behind keep this log open, so the next day's
+    run cannot write to it: 27-28 Nov 2026)."""
+    from crop_engine import proc
+    return proc.run_until(cmd, time.time() + minutes * 60, env=env, **kw)
 
 
 def download(url, dest, tries=6):
