@@ -4,8 +4,10 @@ Crop outlook for every source, each in its own process (crop_engine.run_outlook 
 is released before the next, and this parent imports nothing heavy. The first child also builds the benchmark and
 tops up the ERA5-Land temperatures. The gridded regional outlook of the seasonal run (crop_engine/grid.py) runs right
 after the seasonal source, before the weather-model runs: they can take the whole time limit, and with the grid last
-it was not run at all (13-18 Nov 2026). Then, in the time left, the management scenarios (weekly) and DSSAT's nitrogen
-levels (weekly, crop_engine/run_nitrogen.py), and the results index and the Crop outlook tab's data are rewritten.
+it was not run at all (13-18 Nov 2026). It has its own limits (GRID_MINUTES, and TOPUP_MINUTES for its temperature
+top-up), so it cannot take their time either (28 Nov 2026). Then, in the time left, the management scenarios (weekly)
+and DSSAT's nitrogen levels (weekly, crop_engine/run_nitrogen.py), and the results index and the Crop outlook tab's
+data are rewritten.
 
 Used by the daily update (scripts/update_forecast.py):
   python -m crop_engine.run_all --workers 1 --minutes 240
@@ -30,16 +32,43 @@ def run_until(cmd, env, end):
     return proc.run_until(cmd, end, cwd=C.BASE, env=env)
 
 
+TOPUP_MINUTES = 10   # the regional outlook's temperature top-up (Earth Engine; ~30 s): at most this, then files on disk
+GRID_MINUTES = 90    # the regional outlook (~35 min): at most this, so the weather-model runs after it keep their time
+
+
+def soonest(end, minutes):
+    """The earlier of `end` (None: no limit) and `minutes` from now."""
+    own = time.time() + minutes * 60
+    return own if end is None else min(end, own)
+
+
 def regional_outlook(a, env, end):
     """The gridded regional outlook of the seasonal run (crop_engine/grid.py: it writes its own tab data, grid.json;
-    its benchmark is rebuilt only when its configuration changes), within the time left."""
+    its benchmark is rebuilt only when its configuration changes), within the time left and at most GRID_MINUTES.
+
+    Its ERA5-Land temperature top-up (crop_engine/data/grid_temperature.py, from Earth Engine) runs first, on its own
+    and for at most TOPUP_MINUTES; the grid then runs with --no-refresh, on the files on disk if the top-up did not
+    finish. On 28 Nov 2026 an Earth Engine request never returned (the project in restricted mode, the network
+    dropping) and the grid waited in it, logging nothing, until the crop step's time limit 3 h 20 min later: none of
+    the weather-model runs after it was run."""
     if end is not None and time.time() >= end:
         print("crop: time limit reached; regional outlook not run, the previous one kept", flush=True)
         return
-    cmd = [sys.executable, "-m", "crop_engine.grid", "--workers", str(max(a.workers, 2))]
-    rc = run_until(cmd, env, end)
+    if not a.no_refresh:
+        rc = run_until([sys.executable, "-m", "crop_engine.data.grid_temperature"], env, soonest(end, TOPUP_MINUTES))
+        if rc is None:
+            print(f"crop: regional outlook's temperature top-up stopped (limit {TOPUP_MINUTES} min); the files on disk "
+                  "are used", flush=True)
+        elif rc:
+            print("crop: regional outlook's temperature top-up failed; the files on disk are used", flush=True)
+        if end is not None and time.time() >= end:
+            print("crop: time limit reached; regional outlook not run, the previous one kept", flush=True)
+            return
+    cmd = [sys.executable, "-m", "crop_engine.grid", "--workers", str(max(a.workers, 2)), "--no-refresh"]
+    rc = run_until(cmd, env, soonest(end, GRID_MINUTES))
     if rc is None:
-        print("crop: regional outlook stopped at the time limit; the previous one kept", flush=True)
+        why = "the time limit" if end is not None and time.time() >= end else f"its own limit of {GRID_MINUTES} min"
+        print(f"crop: regional outlook stopped at {why}; the previous one kept", flush=True)
     elif rc:
         print("crop: regional outlook failed; the previous one kept", flush=True)
 

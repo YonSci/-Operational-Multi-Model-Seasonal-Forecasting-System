@@ -1,4 +1,5 @@
-"""crop_engine.run_all's wall-clock time limit (run_until): a child past the deadline is stopped with what it started."""
+"""crop_engine.run_all's wall-clock time limits (run_until): a child past the deadline is stopped with what it started,
+and the regional outlook and its temperature top-up keep to their own limits."""
 import os
 import subprocess
 import sys
@@ -87,3 +88,74 @@ def test_a_left_behind_process_no_longer_holds_the_log_open(monkeypatch, tmp_pat
     time.sleep(1)
     log.rename(tmp_path / "renamed.log")
     assert "child done" in (tmp_path / "renamed.log").read_text()
+
+
+def fake_run_until(monkeypatch, codes):
+    """run_all.run_until recording (module run, deadline) and answering from `codes` (module -> exit code or None)."""
+    calls = []
+
+    def run(cmd, env, end):
+        mod = cmd[cmd.index("-m") + 1]
+        calls.append((mod, cmd, end))
+        return codes.get(mod, 0)
+    monkeypatch.setattr(run_all, "run_until", run)
+    return calls
+
+
+def args(no_refresh=False):
+    import argparse
+    return argparse.Namespace(workers=1, no_refresh=no_refresh)
+
+
+def test_the_regional_outlook_tops_up_its_temperature_on_its_own_then_runs_without_it(monkeypatch):
+    """The top-up (Earth Engine) is its own child with its own short limit; the grid then runs with --no-refresh."""
+    calls = fake_run_until(monkeypatch, {})
+    t0 = time.time()
+    end = t0 + 4 * 3600
+    run_all.regional_outlook(args(), None, end)
+    assert [c[0] for c in calls] == ["crop_engine.data.grid_temperature", "crop_engine.grid"]
+    assert calls[0][2] <= time.time() + run_all.TOPUP_MINUTES * 60
+    assert "--no-refresh" in calls[1][1]
+    assert calls[1][2] <= time.time() + run_all.GRID_MINUTES * 60 < end
+
+
+def test_a_topup_that_does_not_finish_leaves_the_grid_on_the_files_on_disk(monkeypatch, capsys):
+    """28 Nov 2026: an Earth Engine request never returned and the grid waited in it for 3 h 20 min."""
+    calls = fake_run_until(monkeypatch, {"crop_engine.data.grid_temperature": None})
+    run_all.regional_outlook(args(), None, time.time() + 4 * 3600)
+    assert [c[0] for c in calls] == ["crop_engine.data.grid_temperature", "crop_engine.grid"]
+    assert "top-up stopped" in capsys.readouterr().out
+
+
+def test_no_topup_with_no_refresh_and_the_crop_steps_limit_still_applies(monkeypatch):
+    calls = fake_run_until(monkeypatch, {})
+    end = time.time() + 60
+    run_all.regional_outlook(args(no_refresh=True), None, end)
+    assert [c[0] for c in calls] == ["crop_engine.grid"]
+    assert calls[0][2] == end                                  # the crop step's limit is the earlier one
+
+
+def test_a_grid_stopped_at_its_own_limit_says_so(monkeypatch, capsys):
+    fake_run_until(monkeypatch, {"crop_engine.grid": None})
+    run_all.regional_outlook(args(), None, time.time() + 4 * 3600)
+    assert f"its own limit of {run_all.GRID_MINUTES} min" in capsys.readouterr().out
+
+
+def test_a_hung_topup_child_is_really_stopped_at_its_limit(monkeypatch, tmp_path):
+    """End to end with the real run_until: a top-up that hangs is stopped after TOPUP_MINUTES and the grid starts."""
+    monkeypatch.setattr(proc, "POLL", 0.2)
+    monkeypatch.setattr(run_all, "TOPUP_MINUTES", 2 / 60)
+    started = []
+    real = run_all.run_until
+
+    def run(cmd, env, end):
+        mod = cmd[cmd.index("-m") + 1]
+        started.append((mod, time.time()))
+        if mod == "crop_engine.data.grid_temperature":           # stands in for a request that never returns
+            return real([sys.executable, "-c", "import time; time.sleep(60)"], env, end)
+        return 0
+    monkeypatch.setattr(run_all, "run_until", run)
+    t0 = time.time()
+    run_all.regional_outlook(args(), None, t0 + 3600)
+    assert [m for m, _ in started] == ["crop_engine.data.grid_temperature", "crop_engine.grid"]
+    assert started[1][1] - t0 < 10
