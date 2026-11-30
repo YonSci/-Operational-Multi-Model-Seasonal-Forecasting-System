@@ -35,10 +35,12 @@ def _run(monkeypatch, sources, fail=()):
 
 def test_grid_runs_right_after_the_seasonal_source(monkeypatch):
     steps = _run(monkeypatch, ["seasonal", "mr-gfs_global", "s2s-ecmwf"])
-    assert steps[:3] == ["seasonal", "crop_engine.grid", "mr-gfs_global"]
+    # its temperature top-up first, as its own child (its own time limit; run_all.regional_outlook)
+    assert steps[:4] == ["seasonal", "crop_engine.data.grid_temperature", "crop_engine.grid", "mr-gfs_global"]
     assert steps.count("crop_engine.grid") == 1
 
 
 def test_no_grid_when_the_seasonal_source_failed(monkeypatch):
     steps = _run(monkeypatch, ["seasonal", "mr-gfs_global"], fail=("seasonal",))
     assert "crop_engine.grid" not in steps
+    assert "crop_engine.data.grid_temperature" not in steps
