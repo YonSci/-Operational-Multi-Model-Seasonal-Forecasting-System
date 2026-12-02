@@ -1,7 +1,8 @@
 // Crop health for a farm from Sentinel-2 L2A, read in the browser. Scenes come from the Earth Search STAC catalogue
 // (Element 84, AWS Open Data); the bands are cloud-optimised GeoTIFFs on AWS, so only the tiles over the farm are
 // downloaded (HTTP range requests). Per scene: the scene classification (SCL, about 30 kB) first, to skip views
-// where clouds cover the farm, then red, NIR, blue and SWIR for NDVI, EVI and NDMI.
+// where clouds cover the farm, then the bands of the twelve vegetation indices (INDICES below): blue, green, red, red
+// edge, NIR and the two SWIR bands.
 import { fromUrl } from 'geotiff'
 import { polygons } from './farmGeo.js'
 
@@ -65,7 +66,8 @@ export async function searchScenes(geometry, bbox, from, to, signal) {
     .filter(it => it.bbox && it.bbox[0] <= bbox[0] && it.bbox[1] <= bbox[1] && it.bbox[2] >= bbox[2] && it.bbox[3] >= bbox[3])
     .map(it => ({ id: it.id, date: it.properties.datetime.slice(0, 10), cloud: it.properties['eo:cloud_cover'],
                   epsg: it.properties['proj:epsg'] ?? Number(String(it.properties['proj:code'] ?? '').split(':')[1]),
-                  red: band(it, 'red'), nir: band(it, 'nir'), blue: band(it, 'blue'), swir: band(it, 'swir16'), scl: band(it, 'scl') }))
+                  red: band(it, 'red'), nir: band(it, 'nir'), blue: band(it, 'blue'), green: band(it, 'green'), rededge: band(it, 'rededge1'),
+                  swir: band(it, 'swir16'), swir2: band(it, 'swir22'), scl: band(it, 'scl') }))
     .filter(s => s.epsg && s.red && s.nir && s.scl)
     // a tile reprocessed by ESA appears twice on a date (..._0_L2A, ..._1_L2A): keep the newer processing
     .filter((s, i, all) => !all.some(o => o !== s && o.date === s.date && o.id.slice(0, -6) === s.id.slice(0, -6) && o.id > s.id))
@@ -148,20 +150,67 @@ export async function clearShare(scene, geometry, signal) {
   return n ? ok / n : 0
 }
 
-// NDVI (and with full=true EVI, NDMI) over the farm's clear pixels in a scene, and an RGBA image of NDVI for the map
+// -- Vegetation indices ------------------------------------------------------------------------------------------------
+// key, short name, what it shows, Sentinel-2 bands, the range the map colours span, and the colour ramp
+export const INDICES = [
+  { key: 'ndvi',  name: 'NDVI',  purpose: 'General vegetation health (greenness)',         bands: 'NIR (B8), red (B4)',                range: [0, 1],      ramp: 'veg' },
+  { key: 'evi',   name: 'EVI',   purpose: 'Greenness of dense vegetation',                 bands: 'NIR, red, blue (B2)',               range: [0, 1],      ramp: 'veg' },
+  { key: 'savi',  name: 'SAVI',  purpose: 'Greenness where soil shows through',            bands: 'NIR, red',                          range: [0, 1],      ramp: 'veg' },
+  { key: 'msavi', name: 'MSAVI', purpose: 'Greenness of sparse or young crops',            bands: 'NIR, red',                          range: [0, 1],      ramp: 'veg' },
+  { key: 'gndvi', name: 'GNDVI', purpose: 'Chlorophyll (leaf colour)',                     bands: 'NIR, green (B3)',                   range: [0, 1],      ramp: 'veg' },
+  { key: 'ndre',  name: 'NDRE',  purpose: 'Chlorophyll and crop stress',                   bands: 'NIR, red edge (B5)',                range: [0, 0.6],    ramp: 'veg' },
+  { key: 'arvi',  name: 'ARVI',  purpose: 'Greenness, less affected by haze',              bands: 'NIR, red, blue',                    range: [0, 1],      ramp: 'veg' },
+  { key: 'vari',  name: 'VARI',  purpose: 'Greenness from visible colours only',           bands: 'green, red, blue',                  range: [-0.2, 0.4], ramp: 'veg' },
+  { key: 'ndmi',  name: 'NDWI',  purpose: 'Water in the leaves (also called NDMI)',        bands: 'NIR, SWIR (B11)',                   range: [-0.4, 0.6], ramp: 'water' },
+  { key: 'nbr',   name: 'NBR',   purpose: 'Burned areas (low after a fire)',               bands: 'NIR, SWIR2 (B12)',                  range: [-0.3, 0.8], ramp: 'veg' },
+  { key: 'nirv',  name: 'NIRv',  purpose: 'Vegetation productivity',                       bands: 'NIR, NDVI',                         range: [0, 0.4],    ramp: 'veg' },
+  { key: 'mtvi2', name: 'MTVI2', purpose: 'Canopy cover and leaf area (LAI)',              bands: 'NIR, red, green',                   range: [0, 1],      ramp: 'veg' },
+]
+const nd = (a, b) => (a + b > 0 ? (a - b) / (a + b) : NaN)
+const ok = (v, lo = -1, hi = 1) => (Number.isFinite(v) && v >= lo && v <= hi ? v : NaN)
+// every index from one pixel's reflectances (missing bands give NaN for the indices that need them)
+function pixelIndices({ R, N, B, G, RE, S1, S2 }) {
+  const ndvi = nd(N, R)
+  const m = (2 * N + 1) ** 2 - 8 * (N - R)
+  const mt = (2 * N + 1) ** 2 - (6 * N - 5 * Math.sqrt(R)) - 0.5
+  const rb = 2 * R - B
+  const vd = G + R - B
+  return {
+    ndvi,
+    evi: ok(2.5 * (N - R) / (N + 6 * R - 7.5 * B + 1), -1, 1.5),
+    savi: ok(1.5 * (N - R) / (N + R + 0.5), -1.5, 1.5),
+    msavi: m >= 0 ? ok((2 * N + 1 - Math.sqrt(m)) / 2) : NaN,
+    gndvi: nd(N, G),
+    ndre: nd(N, RE),
+    arvi: ok(N + rb > 0 ? (N - rb) / (N + rb) : NaN),
+    vari: Math.abs(vd) > 0.01 ? ok((G - R) / vd) : NaN,
+    ndmi: nd(N, S1),
+    nbr: nd(N, S2),
+    nirv: ok(ndvi * N, -1, 1),
+    mtvi2: mt > 0 ? ok(1.5 * (1.2 * (N - G) - 2.5 * (R - G)) / Math.sqrt(mt), -1, 1.5) : NaN,
+  }
+}
+
+// The indices over the farm's clear pixels in a scene, and an RGBA image of NDVI for the map (with full=false only
+// NDVI is read; with full=true, image(key) draws any other index)
 export async function readScene(scene, geometry, { full = true, signal } = {}) {
   if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
   const f = farmUTM(geometry, scene.epsg)
   const target = farmGrid(f)
   const want = [['red', scene.red, target], ['nir', scene.nir, target], ['scl', scene.scl, Math.max(20, target)]]
-  if (full && scene.blue) want.push(['blue', scene.blue, target])
-  if (full && scene.swir) want.push(['swir', scene.swir, Math.max(20, target)])
+  if (full) {
+    for (const [k, t] of [['blue', target], ['green', target], ['rededge', Math.max(20, target)], ['swir', Math.max(20, target)], ['swir2', Math.max(20, target)]]) {
+      if (scene[k]) want.push([k, scene[k], t])
+    }
+  }
   const got = Object.fromEntries(await Promise.all(want.map(async ([k, b, t]) => [k, await readWindow(b.href, f.box, t)])))
   const g = got.red
-  const refl = (k, E, N) => { const v = at(got[k], E, N); return v === 0 ? NaN : v * scene[k].scale + scene[k].offset }
-  const ndvi = new Float32Array(g.w * g.h).fill(NaN)
+  const refl = (k, E, N) => { if (!got[k]) return NaN; const v = at(got[k], E, N); return v === 0 ? NaN : v * scene[k].scale + scene[k].offset }
+  const keys = full ? INDICES.map(x => x.key) : ['ndvi']
+  const maps = Object.fromEntries(keys.map(k => [k, new Float32Array(g.w * g.h).fill(NaN)]))
+  const ndvi = maps.ndvi
   const inside = new Uint8Array(g.w * g.h)
-  const vals = { ndvi: [], evi: [], ndmi: [] }
+  const vals = Object.fromEntries(keys.map(k => [k, []]))
   let nFarm = 0
   for (let r = 0; r < g.h; r++) {
     for (let c = 0; c < g.w; c++) {
@@ -172,36 +221,47 @@ export async function readScene(scene, geometry, { full = true, signal } = {}) {
       if (!CLEAR_SCL.has(at(got.scl, E, N))) continue
       const R = refl('red', E, N), NIR = refl('nir', E, N)
       if (!(R >= 0 && NIR >= 0) || R + NIR <= 0) continue
-      const v = (NIR - R) / (NIR + R)
-      ndvi[i] = v; vals.ndvi.push(v)
-      if (got.blue) { const B = refl('blue', E, N), d = NIR + 6 * R - 7.5 * B + 1; if (B >= 0 && d > 0) { const e = 2.5 * (NIR - R) / d; if (e > -1 && e < 1.5) vals.evi.push(e) } }
-      if (got.swir) { const S = refl('swir', E, N); if (S >= 0 && NIR + S > 0) vals.ndmi.push((NIR - S) / (NIR + S)) }
+      if (!full) { const v = (NIR - R) / (NIR + R); ndvi[i] = v; vals.ndvi.push(v); continue }
+      const px = pixelIndices({ R, N: NIR, B: refl('blue', E, N), G: refl('green', E, N), RE: refl('rededge', E, N),
+                                S1: refl('swir', E, N), S2: refl('swir2', E, N) })
+      for (const k of keys) { const v = px[k]; if (Number.isFinite(v)) { maps[k][i] = v; vals[k].push(v) } }
     }
   }
   const stat = a => { const s = [...a].sort((x, y) => x - y); return s.length ? { mean: s.reduce((t, v) => t + v, 0) / s.length, p10: quantile(s, 0.1), p50: quantile(s, 0.5), p90: quantile(s, 0.9), n: s.length } : null }
   const out = { date: scene.date, id: scene.id, res: g.res, clear: nFarm ? vals.ndvi.length / nFarm : 0, pixels: nFarm,
-                ndvi: stat(vals.ndvi), evi: stat(vals.evi), ndmi: stat(vals.ndmi) }
+                ...Object.fromEntries(keys.map(k => [k, stat(vals[k])])) }
   // weaker patches: clear pixels below 75% of the farm's median NDVI (only where the farm is green enough to tell)
   const med = out.ndvi?.p50
   out.low = med != null && med >= 0.3 ? vals.ndvi.filter(v => v < 0.75 * med).length / vals.ndvi.length : null
-  out.image = ndviImage(g, ndvi, inside, scene.epsg)
+  out.image = indexImage(g, ndvi, inside, scene.epsg, INDICES[0])
+  // any other index on the map, drawn when first asked for
+  const drawn = { ndvi: out.image }
+  out.imageOf = k => {
+    const ix = INDICES.find(x => x.key === k)
+    if (!ix || !maps[k]) return null
+    if (!(k in drawn)) drawn[k] = indexImage(g, maps[k], inside, scene.epsg, ix)
+    return drawn[k]
+  }
   return out
 }
 
-// NDVI colours: bare soil brown -> sparse yellow -> green; cloudy farm pixels grey; outside the farm transparent
+// Index colours over each index's range (0 = its low end, 1 = its high end): bare soil brown -> sparse yellow -> green,
+// or brown -> blue for water in the leaves; cloudy farm pixels grey; outside the farm transparent
 const RAMP = [[0, [166, 97, 26]], [0.2, [223, 194, 125]], [0.4, [230, 230, 110]], [0.6, [120, 198, 121]], [0.8, [35, 132, 67]], [1, [0, 90, 50]]]
+const WATER_RAMP = [[0, [166, 97, 26]], [0.3, [223, 194, 125]], [0.5, [235, 235, 215]], [0.7, [146, 197, 222]], [1, [33, 102, 172]]]
 export const NDVI_RAMP = RAMP
-function colour(v) {
-  if (v <= RAMP[0][0]) return RAMP[0][1]
-  for (let k = 1; k < RAMP.length; k++) {
-    if (v <= RAMP[k][0]) {
-      const [a, ca] = RAMP[k - 1], [b, cb] = RAMP[k], t = (v - a) / (b - a)
+export const RAMPS = { veg: RAMP, water: WATER_RAMP }
+function colour(v, ramp = RAMP) {
+  if (v <= ramp[0][0]) return ramp[0][1]
+  for (let k = 1; k < ramp.length; k++) {
+    if (v <= ramp[k][0]) {
+      const [a, ca] = ramp[k - 1], [b, cb] = ramp[k], t = (v - a) / (b - a)
       return ca.map((x, j) => Math.round(x + (cb[j] - x) * t))
     }
   }
-  return RAMP[RAMP.length - 1][1]
+  return ramp[ramp.length - 1][1]
 }
-function ndviImage(g, ndvi, inside, epsg) {
+function indexImage(g, vals, inside, epsg, ix) {
   if (typeof document === 'undefined') return null
   const cv = document.createElement('canvas')
   cv.width = g.w; cv.height = g.h
@@ -209,8 +269,9 @@ function ndviImage(g, ndvi, inside, epsg) {
   const im = ctx.createImageData(g.w, g.h)
   for (let i = 0; i < g.w * g.h; i++) {
     if (!inside[i]) continue
-    const v = ndvi[i]
-    const [r, gg, b] = Number.isFinite(v) ? colour(v) : [150, 150, 150]
+    const v = vals[i]
+    const [lo, hi] = ix.range
+    const [r, gg, b] = Number.isFinite(v) ? colour((v - lo) / (hi - lo), RAMPS[ix.ramp]) : [150, 150, 150]
     im.data.set([r, gg, b, Number.isFinite(v) ? 235 : 160], i * 4)
   }
   ctx.putImageData(im, 0, 0)
