@@ -301,8 +301,9 @@ export default function FarmPanel({ farms, selectedId, onSelect, onAdd, onUpdate
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
           Draw your farm on the map or upload its boundary, then see the forecasts and crop outlook for the area it lies in.
-          Farms are kept in this browser only; the boundary is never sent anywhere. To see field edges while drawing, switch the
-          map to Satellite (MAP, bottom left).
+          Farms are kept in this browser only; the boundary is never sent anywhere. While this panel is open the map shows
+          satellite imagery with place names, so field edges can be seen; the buttons at the bottom left of the map change it or
+          bring back the forecast layer.
         </p>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button type="button" style={btnPrimary} onClick={onDraw}>Draw a farm on the map</button>

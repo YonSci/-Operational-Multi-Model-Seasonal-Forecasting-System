@@ -3362,6 +3362,7 @@ export default function App() {
                 onFarmDrawn={onFarmDrawn}
                 onFarmDrawCancel={onFarmDrawCancel}
                 farm={mapFarm}
+                farmMode={farmsOpen || farmDraw}
               />
               </ErrorBoundary>
             </div>
