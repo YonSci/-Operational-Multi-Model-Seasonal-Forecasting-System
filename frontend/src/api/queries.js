@@ -196,6 +196,8 @@ export async function downloadBulletin({ site_name, lat, lon, fmt = 'pdf', bulle
     throw new Error(errDetail || `Server error (${res.status})`)
   }
 
+  const blob = await res.blob()
+  const disposition = res.headers.get('content-disposition') || ''
   const seasonTag = season === 'short_rains' ? 'OND' : 'MAM'
   let filename = `bulletin_${bulletin_type || 'mm'}_${(site_name || 'site').replace(/[^a-zA-Z0-9_-]/g, '_')}_${seasonTag}${year || 2026}.${cleanFmt}`
   const match = disposition.match(/filename="?([^";]+)"?/)
