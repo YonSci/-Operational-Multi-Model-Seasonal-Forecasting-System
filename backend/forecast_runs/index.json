@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02T13:25+03:00",
+ "updated": "2026-12-02T22:13+03:00",
  "runs": [
   {
    "source": "mr-ecmwf_ens_median",
@@ -8971,6 +8971,43 @@
    "file": "s2s-ecmwf_20261201.npz"
   },
   {
+   "source": "s2s-ecmwf",
+   "kind": "s2s",
+   "run": "2026-12-02",
+   "obs_end": "2026-11-25",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-11-25"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-11-26",
+     "end": "2026-12-01"
+    },
+    {
+     "kind": "ens",
+     "label": "ECMWF ENS, run 2026-12-02",
+     "start": "2026-12-02",
+     "end": "2026-12-16"
+    },
+    {
+     "kind": "ext",
+     "label": "ECMWF extended range, run 2026-11-30",
+     "start": "2026-12-17",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "ENS: provisional (SEAS5 October-start quantile mapping for the same valid day); extended range: provisional (7 reforecast model-version dates on disk)",
+   "created": "2026-12-02T22:12+03:00",
+   "model_label": "ECMWF ENS + extended range",
+   "members": "ensemble",
+   "file": "s2s-ecmwf_20261202.npz"
+  },
+  {
    "source": "s2s-gefs",
    "kind": "s2s",
    "run": "2026-10-31",
@@ -10062,6 +10099,37 @@
    "model_label": "NOAA GEFS 35-day",
    "members": "ensemble",
    "file": "s2s-gefs_20261130.npz"
+  },
+  {
+   "source": "s2s-gefs",
+   "kind": "s2s",
+   "run": "2026-12-01",
+   "obs_end": "2026-11-25",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-11-25"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-11-26",
+     "end": "2026-11-30"
+    },
+    {
+     "kind": "fc",
+     "label": "NOAA GEFS 35-day, run 2026-12-01",
+     "start": "2026-12-01",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-02T22:13+03:00",
+   "model_label": "NOAA GEFS 35-day",
+   "members": "ensemble",
+   "file": "s2s-gefs_20261201.npz"
   }
  ]
 }

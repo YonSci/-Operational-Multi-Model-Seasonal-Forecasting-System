@@ -1073,7 +1073,7 @@
    "file": "nwp_20261202.csv",
    "models": {
     "ecmwf_ens_median": {
-     "start": "2026-12-01",
+     "start": "2026-12-02",
      "days": 15
     },
     "ecmwf_ifs025": {
