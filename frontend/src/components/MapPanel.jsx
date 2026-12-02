@@ -82,6 +82,22 @@ const STYLE_SATELLITE = {
   },
   "layers": [{ "id": "esri-satellite-layer", "type": "raster", "source": "esri-satellite" }]
 }
+// Satellite with place names, borders and roads on top (Esri reference overlays): where a farm is, while drawing it
+const esriRef = name => ({ type: 'raster', tileSize: 256, maxzoom: 18, attribution: '(c) Esri',
+                           tiles: [`https://server.arcgisonline.com/ArcGIS/rest/services/Reference/${name}/MapServer/tile/{z}/{y}/{x}`] })
+const STYLE_HYBRID = {
+  "version": 8,
+  "sources": {
+    "esri-satellite": STYLE_SATELLITE.sources["esri-satellite"],
+    "esri-roads": esriRef('World_Transportation'),
+    "esri-places": esriRef('World_Boundaries_and_Places'),
+  },
+  "layers": [
+    { "id": "esri-satellite-layer", "type": "raster", "source": "esri-satellite" },
+    { "id": "esri-roads-layer", "type": "raster", "source": "esri-roads" },
+    { "id": "esri-places-layer", "type": "raster", "source": "esri-places" },
+  ]
+}
 const STYLE_TOPO = {
   "version": 8,
   "sources": {
@@ -102,6 +118,7 @@ const BASEMAPS = {
   dark:      { style: STYLE_DARK,      label: 'Dark' },
   osm:       { style: STYLE_OSM,       label: 'OpenStreetMap' },
   satellite: { style: STYLE_SATELLITE, label: 'Satellite' },
+  hybrid:    { style: STYLE_HYBRID,    label: 'Satellite + names' },
   topo:      { style: STYLE_TOPO,      label: 'Topographic' },
 }
 
@@ -1119,6 +1136,7 @@ export default function MapPanel({
   onFarmDrawn,
   onFarmDrawCancel,
   farm=null,                // farm boundaries: {geometry, cells: [{lat, lon}], bounds: [w, s, e, n], focus, image: {url, coordinates} | null}
+  farmMode=false,           // My farms is open (or a farm is being drawn): satellite basemap, forecast layer off unless asked for
 }) {
   const activeSeason = detectSeason(selectedSeason, country, gridData)
   const isShort = activeSeason === 'short_rains'
@@ -1131,6 +1149,11 @@ export default function MapPanel({
   const mapReadyRef  = useRef(false)
   const countryView  = COUNTRY_VIEWS[country] ?? COUNTRY_VIEWS.kenya
   const rasterRef    = useRef(null)
+  // My farms: the forecast colours are hidden over the satellite view unless the user turns them back on
+  const [farmForecast, setFarmForecast] = useState(false)
+  const hideForecastRef = useRef(false)
+  hideForecastRef.current = farmMode && !farmForecast
+  const forecastOpacity = () => (hideForecastRef.current || !COUNTRY_VIEWS[countryRef.current]?.available ? 0 : 0.85)
   const currentStyleRef = useRef(null)  // tracks what style is loaded: prevents spurious setStyle
   const [mapReady,   setMapReady]    = useState(false)
   const drawRef = useRef({ on: false, first: null, cb: null })
@@ -1386,7 +1409,7 @@ export default function MapPanel({
       map=new mapboxgl.Map({
         container:mapContainer.current,
         style:initialStyle,
-        center:[37.9,0.0],zoom:5.4,minZoom:3,maxZoom:17,   // 17: close enough to draw a farm
+        center:[37.9,0.0],zoom:5.4,minZoom:3,maxZoom:18,   // 18: close enough to draw a small farm on the satellite view
         attributionControl:false                           // added bottom-left below: the legend covers bottom-right
       })
       map.on('error', e => {
@@ -1421,7 +1444,7 @@ export default function MapPanel({
             console.log('[Map init] raster applied from cache')
           }catch(e){ console.warn('init raster apply failed:',e) }
         }
-        try{ map.setPaintProperty('forecast-img','raster-opacity',COUNTRY_VIEWS[countryRef.current]?.available?0.85:0) }catch(_){}
+        try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
         applyBoundaryLayers(map, boundaryDataRef.current, showAdmin0Ref.current, showAdmin1Ref.current, darkRef.current)
         setMapReady(true)
       }, showStationsRef.current)
@@ -1511,6 +1534,7 @@ export default function MapPanel({
 
     const handleMouseMove = (e) => {
       if (farmDrawRef.current.on) { map.getCanvas().style.cursor = 'crosshair'; setTooltip(null); return }
+      if (hideForecastRef.current) { map.getCanvas().style.cursor = ''; setTooltip(null); return }
       if(!COUNTRY_VIEWS[countryRef.current]?.available) return
 
       // Check farm sites first (only when stations overlay is ON)
@@ -1618,7 +1642,7 @@ export default function MapPanel({
             setTimeout(()=>{try{map.setPaintProperty('forecast-img','raster-resampling','nearest')}catch(_){}},50)
           }catch(_){}
         }
-        try{ map.setPaintProperty('forecast-img','raster-opacity',COUNTRY_VIEWS[countryRef.current]?.available?0.85:0) }catch(_){}
+        try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
         applyBoundaryLayers(map, boundaryDataRef.current, showAdmin0Ref.current, showAdmin1Ref.current, darkRef.current)
       }, showStationsRef.current)
     })
@@ -1677,6 +1701,28 @@ export default function MapPanel({
     try{map.getSource('forecast-hits')?.setData(gridData)}catch(_){}
   },[gridData,mapReady])
 
+  // -- My farms: the satellite view with names while the panel is open or a farm is being drawn; the basemap the user
+  // had comes back when it closes. The forecast layer is off over it until turned back on (the farm map control).
+  const farmBasemapRef = useRef(null)   // the basemap before My farms opened, or null
+  useEffect(()=>{
+    if(farmMode){
+      setFarmForecast(false)
+      setBasemapId(prev=>{
+        if(farmBasemapRef.current==null) farmBasemapRef.current=prev
+        return prev==='satellite'||prev==='hybrid' ? prev : 'hybrid'
+      })
+    } else if(farmBasemapRef.current!=null){
+      const back=farmBasemapRef.current; farmBasemapRef.current=null
+      setBasemapId(back==='dark'||back==='light' ? (darkRef.current?'dark':'light') : back)
+    }
+  },[farmMode])
+  useEffect(()=>{
+    const map=mapRef.current
+    if(!map||!mapReady) return
+    try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
+    if(hideForecastRef.current) setTooltip(null)
+  },[farmMode, farmForecast, mapReady])   // eslint-disable-line react-hooks/exhaustive-deps
+
   // -- Country switch: recenter map + hide forecast raster when unavailable --
   useEffect(()=>{
     countryRef.current = country
@@ -1684,7 +1730,7 @@ export default function MapPanel({
     map.fitBounds(countryView.bounds,{padding:30,duration:800})
     setTooltip(null)
     if(!mapReadyRef.current) return
-    try{ map.setPaintProperty('forecast-img','raster-opacity',countryView.available?0.85:0) }catch(_){}
+    try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
     try{ map.getSource('monitored-farm-sites')?.setData(getSitesGeoJSON(country)) }catch(_){}
   },[country])
 
@@ -1995,8 +2041,35 @@ export default function MapPanel({
         </div>
         )}
 
+        {/* My farms: basemap for the farm and the forecast layer on or off -- bottom-left, above the scale */}
+        {farmMode && (
+          <div role="group" aria-label="Farm map" style={{position:'absolute',bottom:44,left:8,pointerEvents:'auto',background:'var(--bg-surface)',
+                       border:brd,borderRadius:10,boxShadow:'0 4px 14px rgba(0,0,0,0.25)',padding:'6px 8px',display:'flex',flexDirection:'column',gap:5,
+                       maxWidth:'calc(100% - 16px)'}}>
+            <div role="radiogroup" aria-label="Farm basemap" style={{display:'flex',flexWrap:'wrap',gap:4}}>
+              {[['hybrid','Satellite + names'],['satellite','Satellite'],['topo','Topographic'],['osm','Streets']].map(([id,label])=>{
+                const active=id===basemapId
+                return (
+                  <button key={id} type="button" role="radio" aria-checked={active} onClick={()=>setBasemapId(id)}
+                    style={{minHeight:28,padding:'0 8px',borderRadius:6,fontSize:12,cursor:'pointer',
+                            border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
+                            background:active?'var(--accent-blue)':'var(--bg-surface)',color:active?'#fff':'var(--text-primary)',fontWeight:active?700:500}}>
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+            {countryView.available && (
+              <label style={{display:'flex',alignItems:'center',gap:6,fontSize:12.5,cursor:'pointer',color:'var(--text-primary)'}}>
+                <input type="checkbox" checked={farmForecast} onChange={()=>setFarmForecast(v=>!v)} style={{width:15,height:15,accentColor:'var(--accent-blue)'}}/>
+                Show the forecast layer
+              </label>
+            )}
+          </div>
+        )}
+
         {/* Colour legend -- bottom-right */}
-        {countryView.available && (
+        {countryView.available && !(farmMode && !farmForecast) && (
         <div style={{position:'absolute',bottom:8,right:8,pointerEvents:'auto'}}>
           <Legend scale={effectiveScale} scaleId={activeLayer} season={activeSeason} opYear={opYear}/>
         </div>
