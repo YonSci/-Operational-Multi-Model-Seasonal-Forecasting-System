@@ -2,7 +2,7 @@
 // 0.25-degree forecast cells it overlaps (with the share of the farm in each). Nothing here leaves the browser.
 
 export const CELL_DEG = 0.25
-export const MAX_HA = 10000            // larger areas: use "Explain an area" (a farm panel per 0.25-degree cell makes no sense)
+export const MAX_HA = 20000            // larger areas: use "Explain an area" (a farm panel per 0.25-degree cell makes no sense)
 const MIN_M2 = 100
 const MAX_VERTICES = 5000
 const R = 6371008.8                    // mean Earth radius (m)
