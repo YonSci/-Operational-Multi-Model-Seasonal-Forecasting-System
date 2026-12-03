@@ -2,9 +2,12 @@
 """
 Crop outlook for every source, each in its own process (crop_engine.run_outlook --sources <one>): the memory of a run
 is released before the next, and this parent imports nothing heavy. The first child also builds the benchmark and
-tops up the ERA5-Land temperatures. Then, in the time left, the gridded regional outlook of the seasonal run
-(crop_engine/grid.py, daily), the management scenarios (weekly) and DSSAT's nitrogen levels (weekly,
-crop_engine/run_nitrogen.py), and the results index and the Crop outlook tab's data are rewritten.
+tops up the ERA5-Land temperatures. The gridded regional outlook of the seasonal run (crop_engine/grid.py) runs right
+after the seasonal source, before the weather-model runs: they can take the whole time limit, and with the grid last
+it was not run at all (13-18 Nov 2026). It has its own limits (GRID_MINUTES, and TOPUP_MINUTES for its temperature
+top-up), so it cannot take their time either (28 Nov 2026). Then, in the time left, the management scenarios (weekly)
+and DSSAT's nitrogen levels (weekly, crop_engine/run_nitrogen.py), and the results index and the Crop outlook tab's
+data are rewritten.
 
 Used by the daily update (scripts/update_forecast.py):
   python -m crop_engine.run_all --workers 1 --minutes 240
@@ -19,6 +22,55 @@ import time
 
 from crop_engine import config as C
 from crop_engine import dashboard
+from crop_engine import proc
+
+
+def run_until(cmd, env, end):
+    """Run a child until it ends or the wall clock passes `end` (time.time(); None: no limit). Returns its exit code,
+    or None when it was stopped. Nothing it started is left running either way (crop_engine/proc.py: a kill-on-close
+    job on Windows; on 26-27 Nov 2026 two scenario workers left behind held the update log open for two days)."""
+    return proc.run_until(cmd, end, cwd=C.BASE, env=env)
+
+
+TOPUP_MINUTES = 10   # the regional outlook's temperature top-up (Earth Engine; ~30 s): at most this, then files on disk
+GRID_MINUTES = 150   # the regional outlook (35-100 min): at most this, so the weather-model runs after it keep time
+
+
+def soonest(end, minutes):
+    """The earlier of `end` (None: no limit) and `minutes` from now."""
+    own = time.time() + minutes * 60
+    return own if end is None else min(end, own)
+
+
+def regional_outlook(a, env, end):
+    """The gridded regional outlook of the seasonal run (crop_engine/grid.py: it writes its own tab data, grid.json;
+    its benchmark is rebuilt only when its configuration changes), within the time left and at most GRID_MINUTES.
+
+    Its ERA5-Land temperature top-up (crop_engine/data/grid_temperature.py, from Earth Engine) runs first, on its own
+    and for at most TOPUP_MINUTES; the grid then runs with --no-refresh, on the files on disk if the top-up did not
+    finish. On 28 Nov 2026 an Earth Engine request never returned (the project in restricted mode, the network
+    dropping) and the grid waited in it, logging nothing, until the crop step's time limit 3 h 20 min later: none of
+    the weather-model runs after it was run."""
+    if end is not None and time.time() >= end:
+        print("crop: time limit reached; regional outlook not run, the previous one kept", flush=True)
+        return
+    if not a.no_refresh:
+        rc = run_until([sys.executable, "-m", "crop_engine.data.grid_temperature"], env, soonest(end, TOPUP_MINUTES))
+        if rc is None:
+            print(f"crop: regional outlook's temperature top-up stopped (limit {TOPUP_MINUTES} min); the files on disk "
+                  "are used", flush=True)
+        elif rc:
+            print("crop: regional outlook's temperature top-up failed; the files on disk are used", flush=True)
+        if end is not None and time.time() >= end:
+            print("crop: time limit reached; regional outlook not run, the previous one kept", flush=True)
+            return
+    cmd = [sys.executable, "-m", "crop_engine.grid", "--workers", str(max(a.workers, 2)), "--no-refresh"]
+    rc = run_until(cmd, env, soonest(end, GRID_MINUTES))
+    if rc is None:
+        why = "the time limit" if end is not None and time.time() >= end else f"its own limit of {GRID_MINUTES} min"
+        print(f"crop: regional outlook stopped at {why}; the previous one kept", flush=True)
+    elif rc:
+        print("crop: regional outlook failed; the previous one kept", flush=True)
 
 
 def main():
@@ -31,7 +83,7 @@ def main():
     ap.add_argument("--minutes", type=float, default=None,
                     help="time limit: the running source is stopped and no new one started after it (results so far kept)")
     a = ap.parse_args()
-    end = time.monotonic() + a.minutes * 60 if a.minutes else None
+    end = time.time() + a.minutes * 60 if a.minutes else None     # wall clock (run_until)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     child = [sys.executable, "-m", "crop_engine.run_outlook"]
@@ -45,42 +97,38 @@ def main():
     sources = [s for s in json.loads(got.stdout.strip().splitlines()[-1]) if not a.sources or s in a.sources]
     failed = []
     for k, s in enumerate(sources):
-        left = end - time.monotonic() if end else None
-        if left is not None and left <= 0:
+        if end is not None and time.time() >= end:
             failed += sources[k:]
             print(f"crop: time limit reached; not run: {', '.join(sources[k:])}", flush=True)
             break
         cmd = child + ["--sources", s, "--workers", str(a.workers), "--no-dashboard"] + (["--force"] if a.force else []) + \
               (["--climatology"] if a.climatology and k == 0 else []) + (["--no-refresh"] if k or a.no_refresh else [])
-        try:
-            if subprocess.run(cmd, cwd=C.BASE, env=env, timeout=left).returncode:
-                failed.append(s)
-        except subprocess.TimeoutExpired:                                # the child is killed; its previous results stay
+        rc = run_until(cmd, env, end)
+        if rc is None:                                                   # the child is stopped; its previous results stay
             failed.append(s)
             print(f"crop: {s} stopped at the time limit", flush=True)
-    # Then, in the time left and in this order: the gridded regional outlook (daily: the Crop outlook tab's map;
-    # crop_engine/grid.py writes its own tab data, grid.json, and rebuilds its benchmark only when its
-    # configuration changes), the management scenarios (weekly) and DSSAT's nitrogen levels (weekly). The grid goes
-    # first: the weekly steps keep their previous results when stopped, and before it moved up the scenarios could
-    # take the whole time left, so the published map stayed days behind the outlook (13 Nov 2026: the grid was
-    # still the 11 Nov build, made before the delayed-germination fix).
-    steps = [("regional outlook", ["crop_engine.grid", "--workers", str(max(a.workers, 2))], "the previous one kept"),
-             ("management scenarios", ["crop_engine.run_scenarios", "--max-age-days", "7", "--workers",
-                                       str(max(a.workers, 2)), "--no-dashboard"], "the previous ones kept"),
-             ("nitrogen levels", ["crop_engine.run_nitrogen", "--max-age-days", "7", "--workers",
-                                  str(max(a.workers, 2)), "--no-dashboard"], "the previous ones kept")]
-    for name, args, kept in steps:
-        left = end - time.monotonic() if end else None
-        if "seasonal" not in sources or "seasonal" in failed:
-            break
-        if left is not None and left <= 0:
-            print(f"crop: time limit reached; {name} not run, {kept}", flush=True)
-            continue
-        try:
-            if subprocess.run([sys.executable, "-m"] + args, cwd=C.BASE, env=env, timeout=left).returncode:
-                print(f"crop: {name} failed; {kept}", flush=True)
-        except subprocess.TimeoutExpired:
-            print(f"crop: {name} stopped at the time limit; {kept}", flush=True)
+        elif rc:
+            failed.append(s)
+        if s == "seasonal" and "seasonal" not in failed:
+            regional_outlook(a, env, end)
+    # management scenarios of the seasonal run in the time left (weekly; crop_engine.run_scenarios)
+    if "seasonal" in sources and "seasonal" not in failed and (end is None or time.time() < end):
+        cmd = [sys.executable, "-m", "crop_engine.run_scenarios", "--max-age-days", "7", "--workers",
+               str(max(a.workers, 2)), "--no-dashboard"]
+        rc = run_until(cmd, env, end)
+        if rc is None:
+            print("crop: management scenarios stopped at the time limit; the previous ones kept", flush=True)
+        elif rc:
+            print("crop: management scenarios failed; the previous ones kept", flush=True)
+    # DSSAT's nitrogen levels of the seasonal run in the time left (weekly; crop_engine.run_nitrogen; skipped without DSSAT)
+    if "seasonal" in sources and "seasonal" not in failed and (end is None or time.time() < end):
+        cmd = [sys.executable, "-m", "crop_engine.run_nitrogen", "--max-age-days", "7", "--workers",
+               str(max(a.workers, 2)), "--no-dashboard"]
+        rc = run_until(cmd, env, end)
+        if rc is None:
+            print("crop: nitrogen levels stopped at the time limit; the previous ones kept", flush=True)
+        elif rc:
+            print("crop: nitrogen levels failed; the previous ones kept", flush=True)
     dashboard.write_index()
     dashboard.write()
     if failed:

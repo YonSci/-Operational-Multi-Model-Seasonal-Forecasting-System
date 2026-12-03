@@ -689,17 +689,31 @@ warm season), not for skill it has shown here.
 
 ## Gridded regional outlook (`crop_engine/grid.py`, pilot)
 
-The same AquaCrop crop on every 0.25° cell of the analysis grid that grows rainfed maize in the eastern Kenya Short
-Rains counties (Machakos, Makueni, Kitui, Kajiado, Embu, Tharaka Nithi, Meru, Taita Taveta): the season that
-matters there, and the counties with the longest HarvestStat Short Rains maize records (14–19 seasons since 1990).
+The same AquaCrop crop on every 0.25° cell of the analysis grid that grows rainfed maize in Kenya (all 47
+counties, since November 2026; the first pilot took the eight eastern Short Rains maize counties, Machakos, Makueni,
+Kitui, Kajiado, Embu, Tharaka Nithi, Meru and Taita Taveta, still available as `--counties eastern`).
 Early-maturing maize, sown at the FAO agricultural onset of each cell's forecast, in the members of the seasonal
-forecast (SEAS5 1 Oct + the latest observations). Run by the daily update after the site outlook and the
-scenarios (`crop_engine.run_all`), within the crop outlook's time limit; published as
-`tracker/data/crop/grid.json` and shown in the Crop outlook tab (*Maize across the eastern Kenya counties*).
+forecast (SEAS5 1 Oct + the latest observations). Run by the daily update right after the site outlook's
+seasonal run, before the weather-model runs (`crop_engine.run_all`; run last, it was crowded out by them, 13–18 Nov
+2026), within the crop outlook's time limit; published as
+`tracker/data/crop/grid.json` and shown in the Crop outlook tab (*Maize across Kenya's counties*).
+
+- **Which season the map is.** The Short Rains is the main maize season of the eastern counties only. HarvestStat's
+  Long and Short Rains maize production, over the years with both reported, gives the Short Rains share: 70–83 % in
+  Machakos, Makueni and Kitui, about half in Meru, Tharaka Nithi and Taita Taveta, 16–25 % on the coast and around
+  the lake (Kilifi, Kwale, Siaya, Homa Bay), under 10 % in the western and Rift Valley maize counties (Trans Nzoia 0,
+  Bungoma 4, Kakamega 6, Nakuru 6, Nandi 3 %), where late-maturing maize is sown in March–April. Each county row
+  carries its share (`season.sr_share`; missing where HarvestStat reports annual totals only, as for Uasin Gishu), and
+  a county below 25 % is marked a Long Rains county (`season.long_rains_county`): there the map is the smaller Short
+  Rains crop of early maize, not the county's main harvest, which belongs to a Long Rains outlook.
 
 - **Cells**: MapSPAM 2020 rainfed maize harvested area (5 arc-min pixels) summed to the 0.25° cells, each pixel
-  given to its HarvestStat county by point in polygon; a cell is kept with at least 300 ha in the counties (97
-  cells, 99 % of the counties' rainfed maize area). A cell on a county border carries a weight for each county.
+  given to its HarvestStat county by point in polygon; a cell is kept with at least 300 ha in the counties (276
+  cells, 2.17 million ha, every one on the forecast's land grid with SoilGrids soil and ERA5-Land temperature; the
+  eight eastern counties alone: 97 cells, 99 % of their rainfed maize area). Four coastal cells (Kwale, Kilifi,
+  Lamu; 8,200 ha) are left out: the ERA5-Land 0.1° cell at their centre is off its land mask, without radiation,
+  humidity or wind for DSSAT, and both models keep the same 272 cells (marked `.nodata` in the cache, not fetched
+  again). A cell on a county border carries a weight for each county.
 - **Weather, soil, sowing**: as at a site (*Inputs*), at the cell: CHIRPS and the forecast's rain members, the
   platform's ERA5-Land ET0 grid, the SoilGrids profile and the 1 Aug ERA5-Land root-zone water of the cell, the
   cell's own FAO onset (forecast members; the FAO water balance's historical onset in past seasons). Temperature:
@@ -769,7 +783,7 @@ the sites' had a harvest index below 0.15.
 
 | Input | Source | Notes |
 | :--- | :--- | :--- |
-| Rain 1–31 Aug | CHIRPS v2 observed (final, then preliminary) | |
+| Rain 1–31 Aug | CHIRPS v3 observed (final, then preliminary; CHIRPS v2 before 26 Nov 2026, [CHIRPS_V3_SWITCH.md](CHIRPS_V3_SWITCH.md)) | |
 | Rain 1 Sep – 31 Dec | the run's joined members (`scripts/forecast_runs.py`) | observed → gap days → weather forecast → SEAS5 |
 | Rain 1 Jan – 28 Feb | SEAS5 member, quantile-mapped to CHIRPS (`onset_rules.EXT_CACHE`) | as the Agri rules |
 | Rain 1–31 Mar | SEAS5 member k (1 Oct run, lead days 152–182), quantile-mapped to CHIRPS per site and day (`data/seas5.py`) | without the 182-day SEAS5 files: a declared climatological ensemble, member k the observed CHIRPS March of 1994 + (k mod 24); observed seasons use their own March |
@@ -911,7 +925,8 @@ and the benchmark seasons; model errors are in none of them and are counted apar
 | `p_failure`, `yield_t_ha` | valid members | no crop (no sowing opportunity, too late) or a failed one: the overall figures, no crop counted as no yield |
 
 **Re-sowing.** After a failed establishment the member is sown again at the next day that meets Agri rule 1's onset
-criteria after the seedlings died (`config.RESOW_RULE`, at most `RESOW_MAX` = 1 more sowing, by 15 Jan), as a farmer
+criteria after the seedlings died (`config.RESOW_RULE`, at most `RESOW_MAX` = 2 more sowings, by 15 Jan; 1 before
+November 2026), as a farmer
 re-sows after the next good rain, provided the variety can still mature by 31 Mar. The outcome is then the re-sown
 crop's; `sowings` and `first_planting` record it, and the summary's `resown` gives the share of members re-sown.
 A `died` crop can still yield: AquaCrop ends the season when the canopy collapses, often late in grain filling. A crop failure is a yield below the variety's threshold (0.5 t/ha
@@ -948,7 +963,7 @@ crop failure is compared with the benchmark's instead (`benchmark_p_failure`).
   the next year is a leap year). March rain is SEAS5 at five to six months' lead, where its skill is small: treat
   the March spread as near-climatological. The onset and cessation forecasts keep their 28 Feb end.
 - Establishment is very sensitive to the soil water on 1 Aug. ERA5-Land puts it at 4–20 % of the available water at
-  most sites (the dry season), so a sowing rain followed by a dry spell often kills the seedlings (re-sown once).
+  most sites (the dry season), so a sowing rain followed by a dry spell often kills the seedlings (re-sown up to twice).
   At Kiboko a fixed 50 % would roughly halve the failures; without soil moisture measurements it is left as is.
 - Agri rule 1 finds no onset by 15 Jan in many seasons at the drier sites (Kiboko 15 of 33, Kapiti and El Karama
   12): its "no 7-day dry spell in 21 days" criterion is rarely met there. Farmers sow anyway, so the rule-1 figures
@@ -1730,6 +1745,6 @@ Priorities after the November 2026 review (software MVP in place; the next miles
   hindcast and the regional map (*Third engine: DSSAT*); next, the partners' fertiliser rates and the sites' soil
   tests in `dssat_cultivars.yaml` (the questionnaire asks for them), then phosphorus where soil data allow. SARRA-Py where partner data support
   it; the Long Rains (MAM) and Ethiopia; crop
-  bulletins. Gridded regional yield forecasts: a pilot for the eastern Kenya Short Rains maize counties is in place
-  (*Gridded regional outlook*); next, a hindcast of the grid against HarvestStat (the dry-sowing fix is in place; the grid now runs first), then
-  sorghum and the other Short Rains counties.
+  bulletins. Gridded regional yield forecasts: a pilot on every Kenyan county's rainfed maize is in place
+  (*Gridded regional outlook*; the eastern Short Rains counties first, all 47 since November 2026, the Long Rains
+  counties marked); next, a hindcast of the grid against HarvestStat, then sorghum, and a Long Rains map.

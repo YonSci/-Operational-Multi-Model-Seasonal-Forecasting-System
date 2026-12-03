@@ -9,3 +9,6 @@ Layers (see CROP_ENGINE.md):
 
 The engine reads the climate pipeline's outputs and never changes them; a failure here does not affect the forecasts.
 """
+from crop_engine import proc as _proc
+
+_proc.full_speed()   # every crop-engine process, pool workers included: no Windows power throttling (proc.full_speed)

@@ -8,12 +8,22 @@ import { useHealth, useModels, usePixelStats, useChirpsHistorical, useValidation
 import useDashboardStore from './store/useDashboardStore'
 import MapPanel from './components/MapPanel'
 import LandingPage from './components/LandingPage'
+import { SHORT_RAINS_INITS, hasModel, latestShortRainsInit } from './shortRainsRuns'
+import { BRAND } from './brand'
 import { version } from '../package.json'
-import { BarChart3, Percent, Layers, ShieldCheck, History as HistoryIcon, Satellite, Info, FileDown, Sun, Moon, Sprout } from 'lucide-react'
+import { BarChart3, Percent, Layers, ShieldCheck, History as HistoryIcon, Satellite, Info, FileDown, Sun, Moon, Sprout, SlidersHorizontal, ChevronDown, MessageCircle, MapPin } from 'lucide-react'
 import BulletinModal from './components/BulletinModal'
 import ErrorBoundary from './components/ErrorBoundary'
 import AboutTab from './components/AboutTab'
 import CropOutlookTab, { CropSiteLink, CropSkillPanel } from './components/CropOutlookTab'
+import ExplainPanel, { useTrackerSites } from './components/ExplainPanel'
+import AssistantChat from './components/AssistantChat'
+import FieldReportPanel from './components/FieldReportPanel'
+import BulletinStudio from './components/BulletinStudio'
+import WatchPanel, { loadWatches, useWatchStatuses, ALERT_STATUSES } from './components/WatchPanel'
+import ToolsPanel from './components/ToolsPanel'
+import FarmPanel from './components/FarmPanel'
+import { areaM2, bounds as farmBounds, centroid, checkGeometry, farmCells, loadFarms, newFarmId, saveFarms } from './lib/farmGeo'
 
 // --- Helpers --------------------------------------------------------------
 function doy(d, year=2026) {
@@ -56,15 +66,6 @@ const SEASONS = {
     { id:'deyr',   label:'Autumn rains — Deyr/Hagaya (SON–OND)',        init:'0901', initLabel:'Sep 01' },
   ],
 }
-// Short Rains initializations -> backend model name (Oct runs appear only when the backend has them)
-const SHORT_RAINS_INITS = [
-  { init:'0901',  initLabel:'Sep 01',           model:'ECMWF SEAS5 (Sep)' },
-  { init:'1001',  initLabel:'Oct 01',           model:'ECMWF SEAS5 (Oct)' },
-  { init:'1001o', initLabel:'Oct 01 + Sep obs', model:'ECMWF SEAS5 (Oct+Obs)' },
-  { init:'1001ol', initLabel:'Oct 01 + latest obs', model:'ECMWF SEAS5 (Oct+Obs latest)' },
-  // latest obs, then ECMWF ENS (days 1-15) and extended range (to day 46), then SEAS5 (blend_subseasonal.py)
-  { init:'1001w',  initLabel:'Oct 01 + obs + weather forecasts (experimental)', model:'ECMWF SEAS5 (Oct+Obs+S2S)', experimental:true },
-]
 // Onset / cessation method (Short Rains): Dunning cumulative anomaly, or the agricultural rules adapted from ICPAC's operational definitions
 // (scripts/onset_rules.py) served as "<init> - Agri rule <k>" models; each rule sets onset, cessation and season length
 const ONSET_DEFS = [
@@ -81,7 +82,6 @@ const ONSET_DEFS = [
   { id:'fao-cropwater', group:'fao', label:'FAO water balance', defLabel:'Crop-water', suffix:' - FAO water balance (cropwater)',
     title:'Agricultural onset (as Agricultural); crop-water-requirement cessation: after the climatological rainfall peak, 21-day rain < 0.5 x crop water need (ETc = Kc x ET0) with PAW/TAW falling below 20%. Crop-water LGP between them.' },
 ]
-const hasModel = (modelsData, name) => Object.entries(modelsData?.models ?? {}).some(([k,m]) => k === name || m?.raw_name === name)
 const shortRainsModel = (init, onsetDef='dunning') =>
   (SHORT_RAINS_INITS.find(i=>i.init===init) ?? SHORT_RAINS_INITS[0]).model + ((ONSET_DEFS.find(d=>d.id===onsetDef) ?? ONSET_DEFS[0]).suffix)
 const INIT_LABELS = Object.fromEntries(
@@ -607,7 +607,9 @@ function RiskGauges({pixelData,activeModels,selectedModel='multimodel',selectedS
 }
 
 // --- Probabilistic Outlook ------------------------------------------------
-function TercileBar({values}) {
+// p_on / p_cs / p_lgp are [BN, NN, AN] = members below the lower tercile, between, at or above the upper one
+// (notebook/dunning_lib.py estimate_probs). For dates BN is the early third, for season length the short third.
+function TercileBar({values, cats=['Below normal','Near normal','Above normal']}) {
   if (!values||!values.length) return null
   const BN=values.map(v=>v?.[0]??1/3), NN=values.map(v=>v?.[1]??1/3), AN=values.map(v=>v?.[2]??1/3)
   const med=arr=>[...arr].sort((a,b)=>a-b)[Math.floor(arr.length/2)]
@@ -618,7 +620,7 @@ function TercileBar({values}) {
     <div style={{marginBottom:10}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:6}}>
         <span style={{fontSize:9,color:'var(--text-faint)'}}>dominant:</span>
-        <span style={{fontSize:14,fontWeight:800,color:domCol}}>{dom}</span>
+        <span style={{fontSize:14,fontWeight:800,color:domCol}}>{cats[dom==='BN'?0:dom==='AN'?2:1]} ({dom})</span>
       </div>
       <div style={{display:'flex',height:26,borderRadius:6,overflow:'hidden',marginBottom:4}}>
         <div style={{flex:bnM,background:'linear-gradient(90deg,#2563eb,#3b82f6)',display:'flex',alignItems:'center',justifyContent:'center'}}>
@@ -632,9 +634,9 @@ function TercileBar({values}) {
         </div>
       </div>
       <div style={{display:'flex',justifyContent:'space-between',fontSize:8,color:'var(--text-faint)'}}>
-        <span style={{color:'#60a5fa',fontWeight:600}}>* Below Normal</span>
-        <span style={{color:'#4ade80',fontWeight:600}}>* Near Normal</span>
-        <span style={{color:'#fb923c',fontWeight:600}}>* Above Normal</span>
+        <span style={{color:'#60a5fa',fontWeight:600}}>* {cats[0]} (BN)</span>
+        <span style={{color:'#4ade80',fontWeight:600}}>* {cats[1]} (NN)</span>
+        <span style={{color:'#fb923c',fontWeight:600}}>* {cats[2]} (AN)</span>
       </div>
     </div>
   )
@@ -657,9 +659,12 @@ function ProbabilisticOutlook({pixelData,activeModels,selectedModel='multimodel'
   const entries = (isSingle && allEntries.length > 1) ? [allEntries[0]] : allEntries
   const climLabel = (isShort || isKiremt || isFmam || isBega) ? '1993-2016' : '1981-2016'
   const secs=[
-    {key:'p_on', label:'Onset Timing', icon:'\uD83C\uDF27', def:`BN=late onset, AN=early onset vs ${climLabel} climatological terciles`},
-    {key:'p_cs', label:'Cessation Timing', icon:'\u2600', def:'AN=late cessation (longer rains)'},
-    {key:'p_lgp',label:'Season Length', icon:'\uD83D\uDCC5', def:'BN=shorter than average growing period'},
+    {key:'p_on', label:'Onset Timing', icon:'\uD83C\uDF27', cats:['Early','Normal','Late'],
+     def:`Early (BN) = onset in the earliest third of ${climLabel} years, Late (AN) = the latest third`},
+    {key:'p_cs', label:'Cessation Timing', icon:'\u2600', cats:['Early','Normal','Late'],
+     def:`Early (BN) = rains end in the earliest third of ${climLabel} years, Late (AN) = the latest third (longer rains)`},
+    {key:'p_lgp',label:'Season Length', icon:'\uD83D\uDCC5', cats:['Short','Normal','Long'],
+     def:`Short (BN) = season in the shortest third of ${climLabel} years, Long (AN) = the longest third`},
   ]
   return (
     <div style={{padding:'10px 12px',overflowY:'auto',height:'100%'}}>
@@ -673,7 +678,7 @@ function ProbabilisticOutlook({pixelData,activeModels,selectedModel='multimodel'
             <span style={{fontSize:11,fontWeight:700,color:'var(--text-primary)'}}>{s.label}</span>
             <span style={{fontSize:8,color:'var(--text-faint)',marginLeft:'auto',cursor:'help',padding:'1px 5px',borderRadius:3,border:'1px solid var(--border-primary)'}} title={s.def}>?</span>
           </div>
-          <TercileBar values={entries.map(([,m])=>m[s.key])}/>
+          <TercileBar values={entries.map(([,m])=>m[s.key])} cats={s.cats}/>
         </div>
       ))}
     </div>
@@ -813,7 +818,7 @@ function EnsembleAgreement({ pixelData, activeModels, selectedModel='multimodel'
 }
 
 
-function ForecastingTab({selectedModel,selectedYear,pixelData,isLoading,activeModels,selectedSeason='short_rains',selectedInit='0901'}) {
+function ForecastingTab({selectedModel,selectedYear,pixelData,isLoading,activeModels,selectedSeason='short_rains',selectedInit='0901',cropTile=null}) {
   if (isLoading && !pixelData) return (
     <div className="flex flex-col items-center justify-center h-full min-h-[300px] gap-3" style={{color:'var(--text-faint)'}}>
       <div className="w-8 h-8 border-2 border-[var(--accent-blue)] border-t-transparent rounded-full animate-spin"/>
@@ -888,30 +893,25 @@ function ForecastingTab({selectedModel,selectedYear,pixelData,isLoading,activeMo
   }
   const opYear = selectedYear ?? 2026
   const displayModel = isSingle ? 'ECMWF SEAS5' : (selectedModel === 'multimodel' ? 'Multi-Model Consensus' : selectedModel)
+  // headline tiles: the same medians, anomalies and ranges as the summary card, and the chances of each tercile
+  // (the models' average when there are several)
+  const tileRows = TIMING_ROWS.map(row => {
+    const sec = row.key === 'on' ? 'ONSET' : row.key === 'cs' ? 'CESSATION' : 'SEASON LENGTH'
+    const [p50, anom, cal, p10s, p90s] = row.key === 'on' ? [mmmOn, mmmAnom, chirpsOn, allOnP10, allOnP90]
+      : row.key === 'cs' ? [mmmCs, mmmCsAnom, chirpsCs, allCsP10, allCsP90] : [mmmLg, mmmLgAnom, chirpsLg, allLgP10, allLgP90]
+    const ps = entries.map(([, m]) => m[row.p]).filter(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))
+    const p = ps.length ? [0, 1, 2].map(i => ps.reduce((a, v) => a + v[i], 0) / ps.length) : null
+    const lo = p10s.length ? Math.min(...p10s) : null, hi = p90s.length ? Math.max(...p90s) : null
+    const after = lateP50Range(sec)
+    return { row, title: (sec === 'SEASON LENGTH' ? one?.var_labels?.lgp : sec === 'ONSET' ? one?.var_labels?.onset : one?.var_labels?.cessation) ?? row.label,
+             p50, anom, cal, p, late: lateP50(sec),
+             range: lo != null && (hi != null || after) ? [lo, hi, after] : null }
+  })
 
   return (
     <div className="flex flex-col h-full gap-2 overflow-y-auto touch-scroll p-0.5">
-      {/* Regime Pill & Seasonal Domain Status */}
-      {pixelData && (
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6,
-          padding: '4px 10px', background: 'var(--bg-elevated)', border: '1px solid var(--border-primary)', borderRadius: 8
-        }}>
-          <div style={{display: 'flex', alignItems: 'center', gap: 6, fontSize: 10}}>
-            <span style={{color: 'var(--text-muted)', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase'}}>Climate Regime:</span>
-            <span style={{fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 4}}>
-              <span>{pixelData.regime_id === 1 ? '🌾' : (pixelData.regime_id === 2 ? '🏔️' : (pixelData.regime_id === 3 ? '🐪' : '🏜️'))}</span>
-              <span>{pixelData.regime_name || 'Classified Rainfall Regime'}</span>
-            </span>
-          </div>
-          <div style={{fontSize: 9, display: 'flex', alignItems: 'center', gap: 4}}>
-            <span style={{width: 6, height: 6, borderRadius: '50%', background: pixelData.is_in_seasonal_zone !== false ? '#10b981' : '#f59e0b'}}/>
-            <span style={{fontWeight: 600, color: pixelData.is_in_seasonal_zone !== false ? '#10b981' : '#f59e0b'}}>
-              {pixelData.is_in_seasonal_zone !== false ? `Within ${seasonCode} Active Domain` : `Outside ${seasonCode} Domain`}
-            </span>
-          </div>
-        </div>
-      )}
+      <HeadlineTiles rows={tileRows} year={opYear} pixelData={pixelData} seasonCode={seasonCode}
+                     rangeLabel={one ? '8 in 10 members' : "The models' 10-90% range"} cropTile={cropTile}/>
 
       {pixelData?.is_in_seasonal_zone === false && (
         <div style={{
@@ -1977,6 +1977,166 @@ const fmtStamp = iso => {
   return `${fmtDate(m[1])}, ${m[2]} ${zone}`.trim()
 }
 
+// Areas needing attention: the map layer of each criterion, and the tab whose layer list holds it
+const ATTENTION_LAYERS = {
+  late_onset: { variable: 'onset', layer: 'prob_an', tab: 'probabilistic' },
+  early_cessation: { variable: 'cessation', layer: 'prob_bn', tab: 'probabilistic' },
+  short_season: { variable: 'lgp', layer: 'prob_bn', tab: 'probabilistic' },
+  onset_delay: { variable: 'onset', layer: 'anomaly', tab: 'forecast' },
+  season_shorter: { variable: 'lgp', layer: 'anomaly', tab: 'forecast' },
+  no_onset: { variable: 'onset', layer: 'failure', tab: 'probabilistic' },
+}
+// A button that opens a small menu of actions below it; closes on a pick, a click outside or Escape (focus back on the button)
+function PopMenu({ label, title, buttonStyle, className, align = 'left', width = 280, children }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef(null), btn = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const away = e => { if (box.current && !box.current.contains(e.target)) setOpen(false) }
+    const esc = e => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus() } }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [open])
+  const close = () => setOpen(false)
+  return (
+    <div ref={box} style={{ position: 'relative' }}>
+      <button ref={btn} type="button" className={className} style={buttonStyle} title={title} aria-expanded={open} onClick={() => setOpen(v => !v)}>
+        {label} <ChevronDown size={14} aria-hidden="true"/>
+      </button>
+      {open && (
+        <div style={{ position: 'absolute', top: 'calc(100% + 6px)', [align]: 0, zIndex: 60, width, maxWidth: 'calc(100vw - 24px)',
+                      background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 10,
+                      boxShadow: '0 12px 32px rgba(15,23,42,.18)', padding: 8 }}>
+          {children(close)}
+        </div>
+      )}
+    </div>
+  )
+}
+const MENU_ITEM = { display: 'block', width: '100%', textAlign: 'left', border: 0, borderRadius: 6, padding: '8px 10px',
+                    fontSize: 14, color: 'var(--text-primary)', cursor: 'pointer', minHeight: 36 }
+const MENU_HEAD = { fontSize: 12, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: 'var(--text-meta)', padding: '6px 10px 2px' }
+function MenuItem({ onClick, title, children }) {
+  return <button type="button" className="menu-item" style={MENU_ITEM} title={title} onClick={onClick}>{children}</button>
+}
+
+// The assistant row on every page (components/ExplainPanel.jsx, AssistantChat.jsx): a question box for the chat, up
+// to three suggestions for what is on screen, and the other tools grouped in one menu.
+//   chips: [{ label, title, onClick }]   menu: [{ head, items: [{ label, title, onClick }] }]   (falsy entries are skipped)
+function AssistantRow({ name, inputId, inputLabel, placeholder, askTitle, onAsk, chips, menu, menuTitle }) {
+  const [q, setQ] = useState('')
+  const chip = { background: 'var(--bg-surface)', color: 'var(--accent-text)', border: '1px solid var(--info-border)', borderRadius: 999,
+                 padding: '0 14px', fontSize: 13.5, fontWeight: 600, cursor: 'pointer', minHeight: 38 }
+  const ask = e => { e.preventDefault(); onAsk(q.trim()); setQ('') }
+  const groups = (menu ?? []).map(g => ({ ...g, items: g.items.filter(Boolean) })).filter(g => g.items.length)
+  return (
+    <section aria-label={name}
+             style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '0 0 8px', padding: '8px 10px',
+                      background: 'var(--bg-surface)', border: '1px solid var(--border-primary)', borderRadius: 10 }}>
+      <form onSubmit={ask} role="search" aria-label="Ask the assistant"
+            style={{ flex: '1 1 340px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--info-border)',
+                     borderRadius: 10, padding: '0 4px 0 10px', background: 'var(--bg-surface)' }}>
+        <MessageCircle size={17} aria-hidden="true" style={{ color: 'var(--accent-text)', flexShrink: 0 }}/>
+        <label htmlFor={inputId} className="sr-only">{inputLabel}</label>
+        <input id={inputId} value={q} onChange={e => setQ(e.target.value)} maxLength={2000} placeholder={placeholder}
+               style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', color: 'var(--text-primary)', fontSize: 14.5, minHeight: 40, outlineOffset: 4 }}/>
+        <button type="submit" className="site-btn site-btn-primary" style={{ minHeight: 34, padding: '0 14px', fontSize: 14 }}
+                title={askTitle}>Ask</button>
+      </form>
+      {chips.filter(Boolean).map(c => (
+        <button key={c.label} type="button" style={chip} onClick={c.onClick} title={c.title}>{c.label}</button>
+      ))}
+      {groups.length > 0 && (
+        <PopMenu label="More tools" align="right" width={300} className="site-btn site-btn-secondary" buttonStyle={{ minHeight: 38, padding: '0 12px', fontSize: 14 }}
+                 title={menuTitle}>
+          {close => groups.map(g => (
+            <Fragment key={g.head}>
+              <div style={MENU_HEAD}>{g.head}</div>
+              {g.items.map(it => (
+                <MenuItem key={it.label} onClick={() => { close(); it.onClick() }} title={it.title}>{it.label}</MenuItem>
+              ))}
+            </Fragment>
+          ))}
+        </PopMenu>
+      )}
+    </section>
+  )
+}
+
+// Forecast tabs: the place and map on screen
+function AssistantBar({ siteLabel, canCompare, canMap, canAdvise, canAreas, onOpen, onAsk, onReport, onStudio, onTools }) {
+  return (
+    <AssistantRow name="Forecast assistant" inputId="assistant-q" inputLabel="Ask about this forecast"
+                  placeholder={'Ask about the forecast at ' + siteLabel + '...'} askTitle="Ask a question about the forecast on screen" onAsk={onAsk}
+                  chips={[
+                    { label: 'Explain this place', title: 'What the outlook means at ' + siteLabel, onClick: () => onOpen('location') },
+                    canCompare && { label: 'What changed?', title: 'Compare this run with an earlier one at the selected place', onClick: () => onOpen('changes') },
+                    canMap && { label: 'Explain this map', title: 'What the map layer on screen shows', onClick: () => onOpen('map') },
+                  ]}
+                  menuTitle="Explain a chart or an area, draft advice, bulletins, field reports, past seasons and scenarios"
+                  menu={[
+                    { head: 'Explain', items: [
+                      { label: 'Explain a chart', title: 'What a chart at the selected place shows', onClick: () => onOpen('chart') },
+                      canAreas && { label: 'Explain an area', title: 'The outlook over a county, region or drawn area', onClick: () => onOpen('area') },
+                      canAreas && { label: 'Areas needing attention', title: 'Counties or regions ranked on one criterion', onClick: () => onOpen('attention') },
+                    ] },
+                    { head: 'Act', items: [
+                      canAdvise && { label: 'Advisory (draft)', title: 'Draft guidance and crop options for one decision at the selected place', onClick: () => onOpen('advisory') },
+                      { label: 'Bulletin Studio', title: 'Compose, check and export a bulletin from the forecast on screen', onClick: onStudio },
+                      { label: 'Report from the field', title: 'Send what you observe in the field: sowing, rain, emergence, crop stage, stress, harvest', onClick: onReport },
+                    ] },
+                    { head: 'Plan and learn', items: [
+                      { label: 'Past seasons, scenarios and more', title: 'Past seasons like this one, season review, learning, scenario planning, official outlooks', onClick: onTools },
+                    ] },
+                  ]}/>
+  )
+}
+
+// Crop outlook page: the site, crop, sowing rule and run selected on the page
+function CropAssistantBar({ site, crop, canAdvise, onOpen, onAsk, onReport, onStudio, onWatches, watchAlerts }) {
+  return (
+    <AssistantRow name="Crop outlook assistant" inputId="crop-assistant-q" inputLabel="Ask about this crop outlook"
+                  placeholder={'Ask about the crop outlook at ' + site + '...'} askTitle="Ask a question about the crop outlook on screen" onAsk={onAsk}
+                  chips={[
+                    { label: 'Explain this crop outlook', title: 'Outcomes, sowing, yields, failure, past seasons and the crop models, explained', onClick: () => onOpen('crop') },
+                    { label: 'Compare crops and sowing rules', title: 'Every crop and sowing rule at this site side by side', onClick: () => onOpen('crop_compare') },
+                  ]}
+                  menuTitle="Draft advice, bulletins, field reports and alerts for this crop and site"
+                  menu={[
+                    { head: 'Act', items: [
+                      canAdvise && { label: 'Advisory (draft)', title: 'Draft guidance and options for one decision, for ' + crop, onClick: () => onOpen('advisory') },
+                      { label: 'Bulletin Studio', title: 'Compose a crop advisory bulletin for this site', onClick: onStudio },
+                      { label: 'Report from the field', title: 'Send what you observe in the field at this site', onClick: onReport },
+                    ] },
+                    { head: 'Follow', items: [
+                      { label: 'Watch this crop' + (watchAlerts ? ` (${watchAlerts} changed)` : ''), title: 'Did the forecast or the advice change for this crop and site?', onClick: onWatches },
+                    ] },
+                  ]}/>
+  )
+}
+
+// Near real-time rainfall tracking page: the monitoring site the page shows
+function TrackerAssistantBar({ site, onOpen, onAsk, onReport, onWatches, watchAlerts }) {
+  return (
+    <AssistantRow name="Rainfall tracking assistant" inputId="tracker-assistant-q" inputLabel="Ask about the rain at this site"
+                  placeholder={'Ask about the rain at ' + (site || 'this site') + '...'} askTitle="Ask a question about the rain at this monitoring site" onAsk={onAsk}
+                  chips={[
+                    { label: 'How is the season going here?', title: 'Rain so far, the planting onset, dry days and the next days, explained', onClick: () => onOpen('tracker') },
+                    { label: 'What changed since the last run?', title: "How the weather models' rain changed between the two latest runs", onClick: () => onOpen('tracker_changes') },
+                  ]}
+                  menuTitle="Field reports and alerts for this site"
+                  menu={[
+                    { head: 'Act', items: [
+                      { label: 'Report from the field', title: 'Send the rain or crop stage you observe at this site', onClick: onReport },
+                    ] },
+                    { head: 'Follow', items: [
+                      { label: 'Watch this site' + (watchAlerts ? ` (${watchAlerts} changed)` : ''), title: 'Alerts for this site: planting onset, dry spells and changes in the next days', onClick: onWatches },
+                    ] },
+                  ]}/>
+  )
+}
+
 function RunStatusBar({ modelsData, model, health, selectedSeason, selectedInit }) {
   const models = Object.entries(modelsData?.models ?? {})
   const base = (model || '').split(' - ')[0]
@@ -1989,8 +2149,7 @@ function RunStatusBar({ modelsData, model, health, selectedSeason, selectedInit 
   const hoursSince = ds?.last_update ? (Date.now() - Date.parse(ds.last_update)) / 3.6e6 : null
   // newest Short Rains run on offer (the selector lists the same ones); the experimental run is an alternative to
   // the latest-obs run, not its replacement
-  const latestInit = selectedSeason === 'short_rains'
-    ? SHORT_RAINS_INITS.filter(i => !i.experimental && (i.init === '0901' || hasModel(modelsData, i.model))).at(-1) : null
+  const latestInit = selectedSeason === 'short_rains' ? latestShortRainsInit(modelsData) : null
   const runInfo = SHORT_RAINS_INITS.find(i => i.init === selectedInit)
   let status, tone
   if (daily && hoursSince != null && hoursSince > 36) {
@@ -2000,22 +2159,27 @@ function RunStatusBar({ modelsData, model, health, selectedSeason, selectedInit 
   } else {
     status = daily ? 'Current: updated daily as observations arrive' : 'Current: latest forecast start for this season'; tone = 'ok'
   }
-  const item = (label, value) => value && (
-    <div style={{display:'flex',flexDirection:'column',minWidth:0}}>
-      <span style={{fontSize:12,color:'var(--text-meta)'}}>{label}</span>
-      <span style={{fontSize:13.5,fontWeight:600,color:'var(--heading)',fontVariantNumeric:'tabular-nums'}}>{value}</span>
-    </div>
-  )
+  // one line: "Initialised 1 Oct 2026 (ECMWF SEAS5) . observations through 10 Nov 2026 . ..."
+  const parts = []
+  const item = (label, value) => { if (value) parts.push([label, value]) }
   const toneColor = { ok: 'var(--ok-text)', info: 'var(--accent-text)', warn: 'var(--warn-text)' }[tone]
   return (
     <section aria-label="Forecast run and data status"
-             style={{display:'flex',flexWrap:'wrap',alignItems:'flex-end',gap:'8px 24px',padding:'10px 14px',marginBottom:8,
-                     borderRadius:10,border:'1px solid var(--border-primary)',background:'var(--bg-surface)'}}>
-      {item('Forecast initialised', `${fmtDate(entry.init_date)} · ${models.length > 1 && !base ? models.length + ' models' : 'ECMWF SEAS5'}`)}
-      {item('Observations through', entry.obs_end ? fmtDate(entry.obs_end) : 'None (forecast only)')}
-      {item('Valid period', fmtSpan(entry.valid_start, entry.valid_end))}
-      {weather && item('Weather forecasts', `ECMWF ENS ${fmtDate(weather.ens_run)} (to ${fmtDate(weather.ens_days.split('/')[1])}) · extended range ${fmtDate(weather.ext_run)} (to ${fmtDate(weather.ext_days.split('/')[1])}) · then SEAS5`)}
-      {daily && item('Last successful update', fmtStamp(ds?.last_update) ?? 'Not recorded')}
+             style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'4px 16px',padding:'6px 12px',marginBottom:8,
+                     borderRadius:8,border:'1px solid var(--border-primary)',background:'var(--bg-surface)'}}>
+      {item('Initialised', `${fmtDate(entry.init_date)} (${models.length > 1 && !base ? models.length + ' models' : 'ECMWF SEAS5'})`)}
+      {item('observations through', entry.obs_end ? fmtDate(entry.obs_end) : 'none (forecast only)')}
+      {item('valid', fmtSpan(entry.valid_start, entry.valid_end))}
+      {weather && item('weather forecasts', `ECMWF ENS ${fmtDate(weather.ens_run)} (to ${fmtDate(weather.ens_days.split('/')[1])}) \u00b7 extended range ${fmtDate(weather.ext_run)} (to ${fmtDate(weather.ext_days.split('/')[1])}) \u00b7 then SEAS5`)}
+      {daily && item('last update', fmtStamp(ds?.last_update) ?? 'not recorded')}
+      <p style={{margin:0,flex:'1 1 420px',minWidth:0,fontSize:13,lineHeight:1.5,color:'var(--text-meta)'}}>
+        {parts.map(([label, value], i) => (
+          <Fragment key={label}>
+            {i > 0 && <span aria-hidden="true"> &middot; </span>}
+            {label} <span style={{fontWeight:600,color:'var(--heading)',fontVariantNumeric:'tabular-nums'}}>{value}</span>
+          </Fragment>
+        ))}
+      </p>
       <div style={{display:'flex',alignItems:'center',gap:6,fontSize:13,fontWeight:600,color:toneColor,marginLeft:'auto'}}>
         <span aria-hidden="true" style={{width:8,height:8,borderRadius:'50%',background:toneColor}}/>{status}
       </div>
@@ -2091,6 +2255,75 @@ const TIMING_ROWS = [
   { key:'lg', p:'p_lgp', label:'Season length', cats:['Short','Normal','Long'], clim:'lgp',                                               unit:'days' },
 ]
 const timingValue = (row, v, year) => row.unit === 'date' ? doy(v, year) : Math.round(v) + ' days'
+
+// Forecast tab, first thing under the controls: the place, then one tile each for onset, end of rains and season
+// length (median, against the 1993-2016 normal, likely range, chances of each tercile) and the crop outlook tile
+const TERCILE_COLORS = ['#2563eb', '#94a3b8', '#ea580c']
+function HeadlineTiles({ rows, year, pixelData, seasonCode, rangeLabel, cropTile }) {
+  const site = useDashboardStore(s => s.selectedSite)
+  const inZone = pixelData?.is_in_seasonal_zone !== false
+  const tag = { fontSize: 12.5, fontWeight: 600, borderRadius: 999, padding: '3px 10px', border: '1px solid var(--border-primary)',
+                background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+  const delta = (row, anom) => {
+    if (anom == null) return null
+    const a = Math.round(anom)
+    if (a === 0) return 'same as normal'
+    const word = row.unit === 'date' ? (a > 0 ? 'later' : 'earlier') : (a > 0 ? 'longer' : 'shorter')
+    return `${Math.abs(a)} day${Math.abs(a) === 1 ? '' : 's'} ${word} than normal`
+  }
+  return (
+    <section aria-label="Outlook at the selected place" style={{display:'flex', flexDirection:'column', gap:8, flexShrink:0}}>
+      <div style={{display:'flex', flexWrap:'wrap', alignItems:'center', gap:'6px 10px'}}>
+        <h2 style={{margin:0, fontSize:17, fontWeight:700, color:'var(--heading)'}}>
+          {site?.site_name ?? `${Number(pixelData.glat).toFixed(2)}, ${Number(pixelData.glon).toFixed(2)}`}
+        </h2>
+        <span style={{fontSize:13, color:'var(--text-meta)'}}>
+          forecast cell {Number(pixelData.glat).toFixed(2)}&deg;, {Number(pixelData.glon).toFixed(2)}&deg;
+        </span>
+        {pixelData.regime_name && <span style={tag}>{pixelData.regime_name}</span>}
+        <span style={{...tag, color: inZone ? 'var(--ok-text)' : 'var(--warn-text)'}}>
+          {inZone ? `In the ${seasonCode} domain` : `Outside the ${seasonCode} domain`}
+        </span>
+      </div>
+      <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(230px, 1fr))', gap:8}}>
+        {rows.map(({ row, title, p50, anom, cal, p, late, range }) => {
+          const top = p ? p.indexOf(Math.max(...p)) : -1
+          return (
+            <article key={row.key} aria-label={title}
+                     style={{background:'var(--bg-surface)', border:'1px solid var(--border-primary)', borderRadius:10, padding:'10px 14px',
+                             display:'flex', flexDirection:'column', gap:4, minWidth:0}}>
+              <div style={{fontSize:12, fontWeight:700, letterSpacing:'0.05em', textTransform:'uppercase', color:'var(--text-meta)'}}>{title}</div>
+              <div style={{display:'flex', alignItems:'baseline', flexWrap:'wrap', gap:'2px 10px'}}>
+                <span style={{fontSize:26, fontWeight:700, lineHeight:1.15, color:'var(--heading)', fontVariantNumeric:'tabular-nums'}}>
+                  {p50 != null ? timingValue(row, p50, year) : late ? late.value : '--'}
+                </span>
+                {delta(row, anom) && <span style={{fontSize:13.5, fontWeight:600, color:'var(--text-secondary)'}}>{delta(row, anom)}</span>}
+              </div>
+              <div style={{fontSize:12.5, color:'var(--text-meta)', lineHeight:1.45}}>
+                {cal != null && <>Normal {timingValue(row, cal, year)}</>}
+                {cal != null && range && ' \u00b7 '}
+                {range && <>{rangeLabel}: {timingValue(row, range[0], year)} to {range[1] != null ? timingValue(row, range[1], year) : 'after ' + range[2]}</>}
+                {p50 == null && late && <> ({late.sub})</>}
+              </div>
+              {p && (
+                <>
+                  <div role="img" aria-label={row.cats.map((c, i) => `${c} ${Math.round(p[i] * 100)}%`).join(', ')}
+                       style={{display:'flex', height:8, borderRadius:4, overflow:'hidden', background:'var(--gauge-track)', marginTop:4}}>
+                    {p.map((v, i) => <div key={i} style={{width:`${v * 100}%`, background:TERCILE_COLORS[i]}}/>)}
+                  </div>
+                  <div aria-hidden="true" style={{display:'flex', justifyContent:'space-between', gap:6, fontSize:12.5, color:'var(--text-secondary)'}}>
+                    {row.cats.map((c, i) => <span key={c} style={{fontWeight: i === top ? 700 : 400}}>{c} {Math.round(p[i] * 100)}%</span>)}
+                  </div>
+                </>
+              )}
+            </article>
+          )
+        })}
+        {cropTile}
+      </div>
+    </section>
+  )
+}
 
 function TimingCell({ m, row, year, base }) {
   if (!m) return <span style={{color:'var(--text-meta)'}}>Loading…</span>
@@ -2457,7 +2690,7 @@ const TABS = [
 // Tabs that take the full width (no map panel beside them)
 const FULL_PAGE_TABS = ['about', 'tracker', 'crop']
 
-function TopNav({ activeTab, setActiveTab, health, healthLoading, healthError, modelsData, country, setCountry, selectedSeason, onSeasonChange, selectedModel, setSelectedModel, selectedYear, setSelectedYear, selectedInit, setSelectedInit, onsetDef, setOnsetDef, forecastType, setForecastType, frRuns, joinedModels, joinedModel, setJoinedModel, frList, frSel, setFcRun, darkMode, setDarkMode, onLogoClick, onOpenBulletin }) {
+function TopNav({ activeTab, setActiveTab, health, healthLoading, healthError, modelsData, country, setCountry, selectedSeason, onSeasonChange, selectedModel, setSelectedModel, selectedYear, setSelectedYear, selectedInit, setSelectedInit, onsetDef, setOnsetDef, forecastType, setForecastType, frRuns, joinedModels, joinedModel, setJoinedModel, frList, frSel, setFcRun, darkMode, setDarkMode, onLogoClick, onOpenBulletin, onFarms, onWatches, watchAlerts }) {
   const isSingleModelSeason = selectedSeason === 'short_rains' || selectedSeason === 'kiremt' || selectedSeason === 'fmam' || selectedSeason === 'belg' || selectedSeason === 'bega' || selectedSeason === 'ondj' || selectedSeason === 'deyr'
   const modelNames = isSingleModelSeason
     ? ['ECMWF SEAS5']
@@ -2467,6 +2700,30 @@ function TopNav({ activeTab, setActiveTab, health, healthLoading, healthError, m
   const selStyle = FILTER_SELECT
   const lbl = FILTER_LABEL
   const status = health?.status === 'ok' ? 'online' : healthError ? 'offline' : 'connecting'
+  // Short Rains runs and onset methods: each method lists the runs that have it; the selected method falls back to
+  // Dunning when the selected run lacks it (FAO: Oct runs only). Shared by the Method picker and the summary line.
+  const srInits = SHORT_RAINS_INITS.filter(i => !i.experimental && (i.init === '0901' || hasModel(modelsData, i.model)))
+  const runsWith = d => d.id === 'dunning' ? srInits : srInits.filter(i => hasModel(modelsData, shortRainsModel(i.init, d.id)))
+  const hereDef = d => runsWith(d).some(i => i.init === selectedInit)
+  const availDefs = ONSET_DEFS.filter(d => runsWith(d).length)
+  const curDef = availDefs.find(d => d.id === onsetDef && hereDef(d)) ?? ONSET_DEFS[0]
+  // Forecast tab: the settings collapse into one summary line; "Change" shows the controls
+  const [showSettings, setShowSettings] = useState(false)
+  const collapsible = activeTab === 'forecast'
+  const defName = d => (d.group ? `${d.label} (${d.defLabel})` : d.label)
+  const summary = !collapsible ? [] : forecastType !== 'seasonal'
+    ? [country === 'ethiopia' ? 'Ethiopia' : 'Kenya',
+       FORECAST_TYPES.find(t => t.id === forecastType)?.label,
+       (joinedModels?.find(x => x.id === joinedModel) ?? joinedModels?.[0])?.label,
+       frSel?.run ? `Run: ${fmtDate(frSel.run)}` : null,
+       `Method: ${defName(ONSET_DEFS.find(d => d.id === onsetDef) ?? ONSET_DEFS[0])}`]
+    : [country === 'ethiopia' ? 'Ethiopia' : 'Kenya',
+       typeOptions.length > 1 ? 'Seasonal' : null,
+       selectedModel,
+       `${(SEASONS[country] ?? SEASONS.kenya).find(s => s.id === selectedSeason)?.label ?? selectedSeason} ${selectedYear}`,
+       `Run: ${INIT_LABELS[selectedInit] ?? selectedInit}`,
+       selectedSeason === 'short_rains' && setOnsetDef && availDefs.length > 1 ? `Method: ${defName(curDef)}` : null]
+  const summaryParts = summary.filter(Boolean)
 
   return (
     <header className="t-header shrink-0">
@@ -2474,8 +2731,8 @@ function TopNav({ activeTab, setActiveTab, health, healthLoading, healthError, m
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <button type="button" onClick={onLogoClick} className="flex flex-col text-left" title="Back to the start page"
                 style={{background:'transparent',border:'none',cursor:'pointer',padding:0,gap:2}}>
-          <span style={{fontSize:18,fontWeight:600,lineHeight:1.3,color:'var(--heading)'}}>Onset–Cessation–SL Forecast System (OCL-FS)</span>
-          <span style={{fontSize:13.5,lineHeight:1.4,color:'var(--text-meta)'}}>Onset, cessation, LGP and crop forecasts for Kenya and Ethiopia: ILRI &amp; ICPAC</span>
+          <span style={{fontSize:18,fontWeight:600,lineHeight:1.3,color:'var(--heading)'}}>{BRAND.short}</span>
+          <span style={{fontSize:13.5,lineHeight:1.4,color:'var(--text-meta)'}}>{BRAND.tagline}: ILRI &amp; ICPAC</span>
         </button>
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 ml-auto">
           <span className="hidden md:inline-flex items-center gap-2" style={{fontSize:13.5,color:'var(--text-meta)'}}
@@ -2484,19 +2741,50 @@ function TopNav({ activeTab, setActiveTab, health, healthLoading, healthError, m
             <span aria-hidden="true" style={{width:8,height:8,borderRadius:'50%',background:status==='online'?'var(--ok-text)':status==='offline'?'var(--bad-text)':'var(--text-meta)'}}/>
             {status === 'online' ? 'Data service online' : status === 'offline' ? 'Data service offline' : 'Connecting…'}
           </span>
+          <PopMenu label={<><MapPin size={16} aria-hidden="true"/> My places{watchAlerts ? ` (${watchAlerts})` : ''}</>} align="right" width={300}
+                   className="site-btn site-btn-secondary" buttonStyle={{minHeight:40,padding:'0 14px',fontSize:14}}
+                   title="Your farms and the places you watch">
+            {close => (
+              <>
+                <MenuItem onClick={() => { close(); onFarms() }} title="Draw or upload your farm's boundary and see the forecasts for the area it lies in">My farms</MenuItem>
+                <MenuItem onClick={() => { close(); onWatches() }} title="Saved places: did the forecast or the advice change? And the decision calendar">
+                  My watches{watchAlerts ? ` (${watchAlerts} changed)` : ''}</MenuItem>
+              </>
+            )}
+          </PopMenu>
           <button type="button" onClick={onOpenBulletin} className="site-btn site-btn-secondary" style={{minHeight:40,padding:'0 14px',fontSize:14}}
                   title="Download the forecast bulletin for the selected location (PDF or PNG)">
             <FileDown size={16} aria-hidden="true"/> Download bulletin
           </button>
-          <button type="button" onClick={()=>setDarkMode(d=>!d)} className="site-btn site-btn-quiet">
+          <button type="button" onClick={()=>setDarkMode(d=>!d)} className="site-btn site-btn-quiet" aria-label={darkMode ? 'Light mode' : 'Dark mode'}>
             {darkMode ? <Sun size={16} aria-hidden="true"/> : <Moon size={16} aria-hidden="true"/>}
-            {darkMode ? 'Light mode' : 'Dark mode'}
+            <span className="hidden sm:inline" aria-hidden="true">{darkMode ? 'Light mode' : 'Dark mode'}</span>
           </button>
         </div>
       </div>
 
-      {/* Responsive Filter Toolbar */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6 bg-[var(--bg-sunken)] border-t border-[var(--border-primary)]">
+      {/* Forecast tab: what is on screen in one line, and the button that shows the settings */}
+      {collapsible && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6 bg-[var(--bg-sunken)] border-t border-[var(--border-primary)]">
+          <p aria-label="Forecast shown" style={{margin:0, flex:'1 1 420px', minWidth:0, fontSize:14.5, lineHeight:1.5, color:'var(--text-primary)'}}>
+            {summaryParts.map((p, i) => (
+              <Fragment key={i}>
+                {i > 0 && <span aria-hidden="true" style={{color:'var(--text-meta)', margin:'0 8px'}}>&middot;</span>}
+                <span style={i === 0 ? {fontWeight:600, color:'var(--heading)'} : undefined}>{p}</span>
+              </Fragment>
+            ))}
+          </p>
+          <button type="button" onClick={() => setShowSettings(v => !v)} aria-expanded={showSettings} aria-controls="forecast-settings"
+                  className="site-btn site-btn-secondary" style={{minHeight:40, padding:'0 14px', fontSize:14}}
+                  title="Country, kind of forecast, model, season, year, forecast run and method">
+            <SlidersHorizontal size={16} aria-hidden="true"/> {showSettings ? 'Done' : 'Change'}
+          </button>
+        </div>
+      )}
+
+      {/* Responsive Filter Toolbar (Forecast tab: shown by "Change") */}
+      {(!collapsible || showSettings) && (
+      <div id="forecast-settings" className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6 bg-[var(--bg-sunken)] border-t border-[var(--border-primary)]">
         <div className="flex items-center gap-2">
           <label style={lbl}>Country</label>
           <select value={country} onChange={e=>setCountry(e.target.value)} style={selStyle}>
@@ -2546,11 +2834,7 @@ function TopNav({ activeTab, setActiveTab, health, healthLoading, healthError, m
                 {setOnsetDef && (()=>{
                   // Every method run for any init is listed; one the selected init lacks (FAO: Oct runs only) names the
                   // runs that have it, and picking it switches to the latest of them
-                  const inits = SHORT_RAINS_INITS.filter(i => !i.experimental && (i.init === '0901' || hasModel(modelsData, i.model)))
-                  const runsWith = d => d.id === 'dunning' ? inits : inits.filter(i => hasModel(modelsData, shortRainsModel(i.init, d.id)))
-                  const here = d => runsWith(d).some(i => i.init === selectedInit)
-                  const avail = ONSET_DEFS.filter(d => runsWith(d).length)
-                  const cur = avail.find(d => d.id === onsetDef && here(d)) ?? ONSET_DEFS[0]
+                  const here = hereDef, avail = availDefs, cur = curDef
                   const methods = avail.filter((d, i) => !d.group || avail.findIndex(x => x.group === d.group) === i)
                   const defs = cur.group ? avail.filter(d => d.group === cur.group && here(d)) : []
                   const pick = id => {
@@ -2589,6 +2873,7 @@ function TopNav({ activeTab, setActiveTab, health, healthLoading, healthError, m
           </div>
         )}
       </div>
+      )}
 
       {/* Modern Tabs Navigation Bar */}
       <div
@@ -2663,6 +2948,10 @@ export default function App() {
   const [mapGridData,   setMapGridData]   = useState(null)
   const [selectedYear,  setSelectedYear]  = useState(2026)
   const [selectedInit,  setSelectedInit]  = useState('0901')
+  // A run named by the opened or shared address, or picked in the selector, is kept; otherwise the dashboard
+  // follows the newest published Short Rains run (latestShortRainsInit) as soon as the run list arrives
+  const runPinned = useRef(!!opened?.run)
+  const pickInit = init => { runPinned.current = true; setSelectedInit(init) }
   const [onsetDef,      setOnsetDef]      = useState('dunning')
   const [forecastType,  setForecastType]  = useState(typeFromUrl(opened) ?? 'seasonal')   // Forecast tab: seasonal | subseasonal | medium
   const [mrfModel,      setMrfModel]      = useState(opened?.type === 'medium' && opened.model ? opened.model : 'ecmwf_ens_median')
@@ -2692,6 +2981,7 @@ export default function App() {
       return
     }
     urlRef.current = null
+    runPinned.current = false                          // a new country: its newest run again
     setSelectedSeason(first.id)
     setSelectedInit(first.init)
     if (country === 'ethiopia') {
@@ -2716,6 +3006,7 @@ export default function App() {
   const changeSeason = (seasonId) => {
     const seasons = SEASONS[country]??SEASONS.kenya
     const s = seasons.find(x=>x.id===seasonId) ?? seasons[0]
+    runPinned.current = false                          // a new season: its newest run again
     setSelectedSeason(s.id)
     setSelectedInit(s.init)
     if (s.id === 'kiremt' || s.id === 'short_rains' || s.id === 'fmam' || s.id === 'belg' || s.id === 'bega' || s.id === 'ondj') {
@@ -2764,6 +3055,7 @@ export default function App() {
         urlRef.current = null
         const s = (SEASONS[country] ?? SEASONS.kenya).find(x => x.id === u.season)
         if (s) { setSelectedSeason(s.id); setSelectedInit(s.id === 'short_rains' && SHORT_RAINS_INITS.some(i => i.init === u.run) ? runFromUrl(u.run) : s.init) }
+        runPinned.current = !!u.run
         if (ONSET_DEFS.some(d => d.id === u.method)) setOnsetDef(u.method)
         if (u.site) useDashboardStore.getState().setSelectedSite({ ...u.site, country })
       }
@@ -2775,10 +3067,13 @@ export default function App() {
   // The tracker page reports its content height, so it shows at full length inside the app's single scroll area
   const trackerRef = useRef(null)
   const [trackerHeight, setTrackerHeight] = useState(null)
+  // ... and the monitoring site it shows, which the assistant explains (tracker/dash-shim.js)
+  const [trackerSite, setTrackerSite] = useState(null)
   useEffect(()=>{
     const onMsg = e => {
-      if (e.data?.type === 'tracker-height' && e.source === trackerRef.current?.contentWindow && e.data.height > 0)
-        setTrackerHeight(Math.ceil(e.data.height))
+      if (e.source !== trackerRef.current?.contentWindow) return
+      if (e.data?.type === 'tracker-height' && e.data.height > 0) setTrackerHeight(Math.ceil(e.data.height))
+      if (e.data?.type === 'tracker-site' && typeof e.data.site === 'string') setTrackerSite(e.data.site)
     }
     window.addEventListener('message', onMsg)
     return () => window.removeEventListener('message', onMsg)
@@ -2786,6 +3081,12 @@ export default function App() {
 
   const { data: health, isLoading: healthLoading, isError: healthError } = useHealth()
   const { data: modelsData, isLoading: modelsLoading } = useModels(selectedSeason)
+  // A visit that names no run opens the newest published Short Rains run, as the landing page's preview does
+  useEffect(()=>{
+    if (runPinned.current || selectedSeason !== 'short_rains' || !modelsData?.models) return
+    const latest = latestShortRainsInit(modelsData)
+    if (latest && latest.init !== selectedInit) setSelectedInit(latest.init)
+  },[modelsData, selectedSeason, selectedInit])
   const selectedSite    = useDashboardStore(s=>s.selectedSite)
   const activeModels    = useDashboardStore(s=>s.activeModels)
   const setActiveModels = useDashboardStore(s=>s.setActiveModels)
@@ -2852,6 +3153,94 @@ export default function App() {
   const { data: mrfModels, isLoading: mrfLoading, isError: mrfError } = useMediumRange(isMedium, frSel?.run ?? fcRun)
   const mrfSel = mrfModels?.find(m => m.id === mrfModel) ?? mrfModels?.[0]
   const mrfGridData = useMemo(() => isMedium && mapLayer.variable === 'mrf' ? mrfGrid(mrfSel, mapLayer.layer === 'all' ? 'all' : 'd7') : null, [isMedium, mrfSel, mapLayer.variable, mapLayer.layer])
+  // Forecast assistant: the open explanation ({kind, audience, compare_to}); its parameters follow the current
+  // place, run, method and map layer, so the panel updates when they change
+  const [explain, setExplain] = useState(null)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatSeed, setChatSeed] = useState(null)   // a question typed in the assistant row, sent when the chat opens
+  const [reportOpen, setReportOpen] = useState(false)
+  const [studioOpen, setStudioOpen] = useState(false)
+  const [watchOpen, setWatchOpen] = useState(false)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const [watchList, setWatchList] = useState(loadWatches)
+  const watchStatuses = useWatchStatuses(watchList)
+  const watchAlerts = watchStatuses.filter(q => q.data && ALERT_STATUSES.includes(q.data.status)).length
+  const onTracker = activeTab === 'tracker'
+  const { data: trackerSites } = useTrackerSites(onTracker)
+  const trackerPlace = (s => s ? { lat: s.lat, lon: s.lon, name: s.name } : null)((trackerSites ?? []).find(x => x.name === trackerSite))
+  // the crop outlook page's selection (CropOutlookTab onSelection): site, crop, sowing rule and run
+  const [cropSel, setCropSel] = useState(null)
+  const onCrop = activeTab === 'crop'
+  const cropPlace = cropSel ? { lat: cropSel.lat, lon: cropSel.lon, name: cropSel.site_name } : null
+  const pagePlace = (onTracker && trackerPlace) || (onCrop && cropPlace) || null
+  const setTrackerPageSite = site => { try { trackerRef.current?.contentWindow?.postMessage({ type: 'tracker-set-site', site }, '*') } catch { /* page not loaded */ } }
+  const [drawArea, setDrawArea] = useState(false)
+  // My farms (FarmPanel): farm boundaries kept in this browser; the selected one is drawn on the map and its centre
+  // becomes the selected place
+  const [farmsOpen, setFarmsOpen] = useState(false)
+  const [farmList, setFarmList] = useState(loadFarms)
+  const [farmId, setFarmId] = useState(null)
+  const [farmDraw, setFarmDraw] = useState(false)
+  const [farmFocus, setFarmFocus] = useState(0)
+  const [farmNotice, setFarmNotice] = useState(null)
+  const [farmImage, setFarmImage] = useState(null)      // the selected farm's NDVI image (FarmSatellite), or null
+  const onFarmImage = useMemo(() => img => setFarmImage(img), [])
+  const farms = useMemo(() => farmList.map(f => ({ ...f, ha: areaM2(f.geometry) / 1e4, centre: centroid(f.geometry), cells: farmCells(f.geometry),
+                                                   bounds: farmBounds(f.geometry) })), [farmList])
+  const selectedFarm = farms.find(f => f.id === farmId) ?? null
+  const storeFarms = list => { setFarmList(list); saveFarms(list) }
+  const showFarm = (f, ctry) => {
+    if (f.id !== farmId) setFarmImage(null)
+    setFarmId(f.id); setFarmFocus(Date.now())
+    const c = centroid(f.geometry)
+    useDashboardStore.getState().setSelectedSite({ lat: +c[1].toFixed(4), lon: +c[0].toFixed(4), site_name: f.name, country: ctry })
+  }
+  const addFarms = got => {
+    const added = got.map(f => ({ id: newFarmId(), name: f.name, geometry: f.geometry, created: new Date().toISOString(), ...(f.online ? { online: f.online } : {}) }))
+    storeFarms([...farmList, ...added])
+    showFarm(added[0], country)
+  }
+  const onFarmDrawn = useMemo(() => ring => {
+    setFarmDraw(false)
+    const g = checkGeometry({ type: 'Polygon', coordinates: [ring] })
+    if (g instanceof Error) { setFarmNotice({ bad: true, text: g.message }); return }
+    setFarmNotice(null)
+    const f = { id: newFarmId(), name: `Farm ${farmList.length + 1}`, geometry: g, created: new Date().toISOString() }
+    const next = [...farmList, f]
+    setFarmList(next); saveFarms(next)
+    showFarm(f, country)
+  }, [farmList, country])   // eslint-disable-line react-hooks/exhaustive-deps
+  const onFarmDrawCancel = useMemo(() => () => setFarmDraw(false), [])
+  const mapFarm = useMemo(() => selectedFarm ? { geometry: selectedFarm.geometry, cells: selectedFarm.cells, bounds: selectedFarm.bounds, focus: farmFocus,
+                                                image: farmImage } : null,
+                          [selectedFarm, farmFocus, farmImage])
+  const [requestedLayer, setRequestedLayer] = useState(null)
+  const onAreaDrawn = useMemo(() => bbox => { setDrawArea(false); setExplain(e => ({ ...e, kind: 'area', name: '', bbox: bbox.map(v => v.toFixed(3)).join(',') })) }, [])
+  const [chatMessages, setChatMessages] = useState([])
+  const compareOptions = selectedSeason === 'short_rains' && !isJoined
+    ? SHORT_RAINS_INITS.filter(i => !i.experimental && shortRainsModel(i.init, srDef) !== srModel && hasModel(modelsData, shortRainsModel(i.init, srDef)))
+        .map(i => ({ model: shortRainsModel(i.init, srDef), label: i.initLabel }))
+    : []
+  const curIdx = SHORT_RAINS_INITS.findIndex(i => i.init === selectedInit)
+  const defaultCompare = (compareOptions.filter(o => SHORT_RAINS_INITS.findIndex(i => shortRainsModel(i.init, srDef) === o.model) < curIdx).at(-1) ?? compareOptions[0])?.model
+  const mapModel = isJoined ? frModel : (selectedModel === 'multimodel' && selectedSeason === 'long_rains' ? '' : effectiveModel)
+  const explainRequest = !explain ? null
+    : explain.kind === 'map' ? { kind: 'map', variable: mapLayer.variable, layer: mapLayer.layer, model: mapModel, season: selectedSeason, audience: explain.audience, language: explain.language ?? 'en' }
+    : explain.kind === 'changes' ? (compareOptions.length ? { kind: 'changes', lat: querySite.lat, lon: querySite.lon, season: selectedSeason, model: effectiveModel,
+                                                             compare_to: compareOptions.some(o => o.model === explain.compare_to) ? explain.compare_to : defaultCompare, audience: explain.audience, language: explain.language ?? 'en' } : null)
+    : explain.kind === 'area' ? { kind: 'area', season: selectedSeason, model: effectiveModel, name: explain.name ?? '', bbox: explain.bbox ?? '', audience: explain.audience, language: explain.language ?? 'en' }
+    : explain.kind === 'attention' ? { kind: 'attention', season: selectedSeason, model: effectiveModel, criterion: explain.criterion ?? 'late_onset', audience: explain.audience, language: explain.language ?? 'en' }
+    : explain.kind === 'chart' ? { kind: 'chart', lat: querySite.lat, lon: querySite.lon, season: selectedSeason, model: effectiveModel,
+                                   chart: explain.chart ?? 'member_dates', quantity: explain.quantity ?? 'onset', crop: explain.crop ?? 'maize_early', audience: explain.audience, language: explain.language ?? 'en' }
+    : explain.kind === 'advisory' ? { kind: 'advisory', lat: querySite.lat, lon: querySite.lon, season: selectedSeason, model: effectiveModel, audience: explain.audience, language: explain.language ?? 'en',
+                                      decision: explain.decision ?? 'sowing', crop: explain.crop ?? 'maize_early', planted: explain.planted ?? 'unknown',
+                                      sowing_date: explain.planted === 'yes' ? (explain.sowing_date ?? '') : '', water: explain.water ?? 'rainfed',
+                                      objective: explain.objective ?? 'maturity' }
+    : explain.kind === 'crop' ? { kind: 'crop', site: cropSel?.site_id ?? '', crop: cropSel?.variety ?? 'maize_early', rule: cropSel?.rule ?? '',
+                                  run: cropSel?.run_id ?? '', audience: explain.audience, language: explain.language ?? 'en' }
+    : explain.kind === 'crop_compare' ? { kind: 'crop_compare', site: cropSel?.site_id ?? '', run: cropSel?.run_id ?? '', audience: explain.audience, language: explain.language ?? 'en' }
+    : (explain.kind === 'tracker' || explain.kind === 'tracker_changes') ? { kind: explain.kind, site: trackerSite ?? explain.site ?? '', audience: explain.audience, language: explain.language ?? 'en' }
+    : { kind: 'location', lat: querySite.lat, lon: querySite.lon, season: selectedSeason, model: effectiveModel, audience: explain.audience, language: explain.language ?? 'en' }
   const mrfChoices = MRF_ORDER.filter(id => frRuns?.some(r => r.source === 'mr-' + id) || mrfModels?.some(m => m.id === id))
     .map(id => ({ id, label: frRuns?.find(r => r.source === 'mr-' + id)?.model_label ?? MRF_LABELS[id] }))
 
@@ -2897,13 +3286,17 @@ export default function App() {
               selectedSeason={selectedSeason} onSeasonChange={changeSeason}
               selectedModel={selectedModel} setSelectedModel={setSelectedModel}
               selectedYear={selectedYear} setSelectedYear={setSelectedYear}
-              selectedInit={selectedInit} setSelectedInit={setSelectedInit}
+              selectedInit={selectedInit} setSelectedInit={pickInit}
               onsetDef={onsetDef} setOnsetDef={setOnsetDef}
               forecastType={forecastType} setForecastType={setForecastType}
               frRuns={frRuns} frList={frList} frSel={frSel} setFcRun={setFcRun}
               joinedModels={isMedium ? mrfChoices : S2S_MODELS} joinedModel={isMedium ? mrfModel : s2sModel}
               setJoinedModel={isMedium ? setMrfModel : setS2sModel}
               onOpenBulletin={()=>setBulletinModalOpen(true)}
+              watchAlerts={watchAlerts}
+              onWatches={() => { setFarmsOpen(false); setExplain(null); setChatOpen(false); setReportOpen(false); setStudioOpen(false); setToolsOpen(false); setWatchOpen(true) }}
+              onFarms={() => { if (FULL_PAGE_TABS.includes(activeTab)) setActiveTab('forecast')
+                               setExplain(null); setChatOpen(false); setReportOpen(false); setStudioOpen(false); setWatchOpen(false); setToolsOpen(false); setFarmsOpen(true) }}
               darkMode={darkMode} setDarkMode={setDarkMode}/>
 
       {/* Mobile/Tablet View Switcher Bar */}
@@ -2961,6 +3354,15 @@ export default function App() {
                 selectedSeason={selectedSeason}
                 selectedYear={selectedYear}
                 onOpenBulletin={()=>setBulletinModalOpen(true)}
+                drawArea={drawArea}
+                onAreaDrawn={onAreaDrawn}
+                drawnArea={explain?.kind === 'area' && explain?.bbox ? explain.bbox.split(',').map(Number) : null}
+                requestedLayer={requestedLayer}
+                farmDraw={farmDraw}
+                onFarmDrawn={onFarmDrawn}
+                onFarmDrawCancel={onFarmDrawCancel}
+                farm={mapFarm}
+                farmMode={farmsOpen || farmDraw}
               />
               </ErrorBoundary>
             </div>
@@ -2972,9 +3374,20 @@ export default function App() {
            {!FULL_PAGE_TABS.includes(activeTab) && !isJoined && (
              <div className="shrink-0"><RunStatusBar modelsData={modelsData} model={effectiveModel} health={health} selectedSeason={selectedSeason} selectedInit={selectedInit}/></div>
            )}
+           {!FULL_PAGE_TABS.includes(activeTab) && !isJoined && (
+             <div className="shrink-0"><AssistantBar siteLabel={selectedSite?.site_name ?? 'the selected place'} canCompare={compareOptions.length > 0}
+                                                    canMap={mapLayer.variable !== 'mrf'} canAdvise={country === 'kenya' && selectedSeason === 'short_rains'}
+                                                    canAreas={!!effectiveModel}
+                                                    onOpen={kind => { setFarmsOpen(false); setChatOpen(false); setReportOpen(false); setExplain(e => ({ ...e, kind, audience: e?.audience ?? 'general' })) }}
+                                                    onAsk={q => { setFarmsOpen(false); setExplain(null); setReportOpen(false); if (q) setChatSeed(c => ({ q, n: (c?.n ?? 0) + 1 })); setChatOpen(true) }}
+                                                    onReport={() => { setFarmsOpen(false); setExplain(null); setChatOpen(false); setStudioOpen(false); setWatchOpen(false); setReportOpen(true) }}
+                                                    onStudio={() => { setFarmsOpen(false); setExplain(null); setChatOpen(false); setReportOpen(false); setWatchOpen(false); setStudioOpen(true) }}
+                                                    onTools={() => { setFarmsOpen(false); setExplain(null); setChatOpen(false); setReportOpen(false); setStudioOpen(false); setWatchOpen(false); setToolsOpen(true) }}/></div>
+           )}
            <div className="flex-1 min-h-0">
            <ErrorBoundary name={'Tab ' + activeTab} resetKey={[activeTab, forecastType, mrfModel, s2sModel, fcRun, country, selectedSeason, selectedInit, onsetDef, selectedSite?.lat, selectedSite?.lon, mapLayer.variable, mapLayer.layer].join('|')}>
-            {activeTab==='forecast' && country==='kenya' && selectedSeason==='short_rains' && (
+            {activeTab==='forecast' && country==='kenya' && selectedSeason==='short_rains' && forecastType==='seasonal'
+             && mapLayer.variable === 'rainfall' && mapLayer.layer === 'tercile' && (
               <CropSiteLink selectedSite={selectedSite} onsetDef={onsetDef}
                             onOpen={s => { useDashboardStore.getState().setSelectedSite({ ...s, country }); setActiveTab('crop') }}/>
             )}
@@ -2987,7 +3400,11 @@ export default function App() {
             )}
             {activeTab==='forecast' && forecastType==='seasonal' && (mapLayer.variable === 'rainfall' && mapLayer.layer === 'tercile'
               ? <RainfallStatsPanel pixelData={pixelData} isLoading={pixelLoading} model={effectiveModel} gridData={mapGridData}/>
-              : <ForecastingTab  selectedModel={selectedModel} selectedYear={selectedYear} pixelData={pixelData} isLoading={pixelLoading} activeModels={activeModels} selectedSeason={selectedSeason} selectedInit={selectedInit}/>)}
+              : <ForecastingTab  selectedModel={selectedModel} selectedYear={selectedYear} pixelData={pixelData} isLoading={pixelLoading} activeModels={activeModels} selectedSeason={selectedSeason} selectedInit={selectedInit}
+                                 cropTile={country==='kenya' && selectedSeason==='short_rains' && (
+                                   <CropSiteLink variant="tile" selectedSite={selectedSite} onsetDef={onsetDef}
+                                                 onOpen={s => { useDashboardStore.getState().setSelectedSite({ ...s, country }); setActiveTab('crop') }}/>
+                                 )}/>)}
             {activeTab==='probabilistic' && <ProbabilisticTab pixelData={pixelData} activeModels={activeModels} selectedModel={selectedModel} setSelectedModel={setSelectedModel} modelsData={modelsData} selectedYear={selectedYear} setSelectedYear={setSelectedYear} country={country} selectedSeason={selectedSeason} onSeasonChange={changeSeason} selectedInit={selectedInit}/>}
             {activeTab==='multimodel'    && <MultiModelTab   pixelData={pixelData} activeModels={activeModels} modelsData={modelsData} selectedSeason={selectedSeason} selectedYear={selectedYear}/>}
             {activeTab==='validation'    && <ValidationTab   pixelData={pixelData} activeModels={activeModels} validationData={validationData} selectedModel={selectedModel} setSelectedModel={setSelectedModel} modelsData={modelsData} selectedYear={selectedYear} setSelectedYear={setSelectedYear} country={country} selectedSeason={selectedSeason} onSeasonChange={changeSeason} selectedInit={selectedInit}
@@ -2997,19 +3414,104 @@ export default function App() {
                                               )}/>}
             {activeTab==='historical'    && <HistoricalTab   pixelData={pixelData} chirpsHist={chirpsHist} selectedModel={selectedModel} setSelectedModel={setSelectedModel} modelsData={modelsData} selectedYear={selectedYear} setSelectedYear={setSelectedYear} country={country} selectedSeason={selectedSeason} onSeasonChange={changeSeason} selectedInit={selectedInit}/>}
             {activeTab==='about'         && <AboutTab initial={aboutInitial} section={aboutSection ?? 'overview'} onSectionChange={setAboutSection}/>}
-            {activeTab==='crop'          && <CropOutlookTab country={country} selectedSite={selectedSite} season={selectedSeason}
+            {activeTab==='crop' && country === 'kenya' && cropSel && (
+              <CropAssistantBar site={cropSel.site_name} crop={cropSel.variety} canAdvise={selectedSeason === 'short_rains'} watchAlerts={watchAlerts}
+                                onOpen={kind => { setChatOpen(false); setReportOpen(false); setWatchOpen(false); setStudioOpen(false)
+                                                  if (kind === 'advisory') {
+                                                    useDashboardStore.getState().setSelectedSite({ lat: cropSel.lat, lon: cropSel.lon, site_name: cropSel.site_name, country })
+                                                    setExplain(e => ({ ...e, kind, crop: cropSel.variety, audience: e?.audience ?? 'general' }))
+                                                  } else setExplain(e => ({ ...e, kind, audience: e?.audience ?? 'general' })) }}
+                                onAsk={q => { setExplain(null); setReportOpen(false); setWatchOpen(false); setStudioOpen(false); if (q) setChatSeed(c => ({ q, n: (c?.n ?? 0) + 1 })); setChatOpen(true) }}
+                                onReport={() => { setExplain(null); setChatOpen(false); setWatchOpen(false); setStudioOpen(false); setReportOpen(true) }}
+                                onStudio={() => { setExplain(null); setChatOpen(false); setWatchOpen(false); setReportOpen(false); setStudioOpen(true) }}
+                                onWatches={() => { setExplain(null); setChatOpen(false); setReportOpen(false); setStudioOpen(false); setWatchOpen(true) }}/>
+            )}
+            {activeTab==='crop'          && <CropOutlookTab onSelection={setCropSel} country={country} selectedSite={selectedSite} season={selectedSeason}
                                               initId={selectedInit} initLabel={SHORT_RAINS_INITS.find(i => i.init === selectedInit)?.initLabel}
                                               onsetDef={onsetDef} onsetLabel={(d => d && (d.group ? `${d.label} (${d.defLabel})` : d.label))(ONSET_DEFS.find(d => d.id === onsetDef))}
                                               forecastType={forecastType} mrfModel={mrfModel} s2sModel={s2sModel}
                                               onOpenTab={(tab, s) => { if (s) useDashboardStore.getState().setSelectedSite({ ...s, country }); setActiveTab(tab) }}/>}
             {activeTab==='tracker'       && (
-              <iframe ref={trackerRef} title="Near real-time rainfall tracking" src="tracker/index.html" scrolling={trackerHeight ? 'no' : 'auto'}
-                      style={{width:'100%', height: trackerHeight ? trackerHeight + 'px' : '100%', minHeight: trackerHeight ? undefined : 'calc(100vh - 140px)', border:0, borderRadius:8, background:'var(--bg-surface)', display:'block'}}/>
+              <>
+                <TrackerAssistantBar site={trackerSite} watchAlerts={watchAlerts}
+                                     onOpen={kind => { setChatOpen(false); setReportOpen(false); setWatchOpen(false); setExplain(e => ({ ...e, kind, audience: e?.audience ?? 'general' })) }}
+                                     onAsk={q => { setExplain(null); setReportOpen(false); setWatchOpen(false); if (q) setChatSeed(c => ({ q, n: (c?.n ?? 0) + 1 })); setChatOpen(true) }}
+                                     onReport={() => { setExplain(null); setChatOpen(false); setWatchOpen(false); setReportOpen(true) }}
+                                     onWatches={() => { setExplain(null); setChatOpen(false); setReportOpen(false); setWatchOpen(true) }}/>
+                <iframe ref={trackerRef} title="Near real-time rainfall tracking" src="tracker/index.html" scrolling={trackerHeight ? 'no' : 'auto'}
+                        style={{width:'100%', height: trackerHeight ? trackerHeight + 'px' : '100%', minHeight: trackerHeight ? undefined : 'calc(100vh - 140px)', border:0, borderRadius:8, background:'var(--bg-surface)', display:'block'}}/>
+              </>
             )}
            </ErrorBoundary>
            </div>
           </div>
         </div>
+      )}
+      {toolsOpen && (
+        <ToolsPanel place={{ lat: querySite.lat, lon: querySite.lon, name: selectedSite?.site_name ?? `${querySite.lat.toFixed(3)}, ${querySite.lon.toFixed(3)}` }}
+                    season={selectedSeason} model={effectiveModel} onClose={() => setToolsOpen(false)}/>
+      )}
+      {watchOpen && (
+        <WatchPanel place={(onCrop && cropPlace) || { lat: querySite.lat, lon: querySite.lon, name: selectedSite?.site_name ?? `${querySite.lat.toFixed(3)}, ${querySite.lon.toFixed(3)}` }}
+                    initialCrop={onCrop ? cropSel?.variety : undefined}
+                    season={selectedSeason} model={effectiveModel} list={watchList} setList={setWatchList} onClose={() => setWatchOpen(false)}
+                    tracking={onTracker ? trackerPlace : null}
+                    onOpenAdvisory={w => { setWatchOpen(false); useDashboardStore.getState().setSelectedSite({ lat: w.lat, lon: w.lon, site_name: w.place_name, country })
+                                           setExplain(e => ({ ...e, kind: 'advisory', audience: e?.audience ?? 'general', decision: w.decision, crop: w.crop,
+                                                              planted: w.planted, sowing_date: w.sowing_date ?? '' })) }}/>
+      )}
+      {studioOpen && (
+        <BulletinStudio place={(onCrop && cropPlace) || { lat: querySite.lat, lon: querySite.lon, name: selectedSite?.site_name ?? `${querySite.lat.toFixed(3)}, ${querySite.lon.toFixed(3)}` }}
+                        season={selectedSeason} model={effectiveModel} onClose={() => setStudioOpen(false)}/>
+      )}
+      {reportOpen && (
+        <FieldReportPanel place={pagePlace ?? { lat: querySite.lat, lon: querySite.lon, name: selectedSite?.site_name ?? `${querySite.lat.toFixed(3)}, ${querySite.lon.toFixed(3)}` }}
+                          context={{ country, season: selectedSeason }} onClose={() => setReportOpen(false)}
+                          onUseSowing={({ crop, sowing_date }) => { setReportOpen(false); setExplain(e => ({ ...e, kind: 'advisory', audience: e?.audience ?? 'general',
+                                                                                                          decision: 'establishment', planted: 'yes', crop, sowing_date })) }}/>
+      )}
+      {chatOpen && (
+        <AssistantChat messages={chatMessages} setMessages={setChatMessages} onClose={() => setChatOpen(false)} seed={chatSeed}
+                       context={onCrop && cropSel
+                         ? { page: 'crop', crop_site: cropSel.site_id, crop_variety: cropSel.variety, crop_rule: cropSel.rule, crop_run: cropSel.run_id,
+                             lat: cropSel.lat, lon: cropSel.lon, season: 'short_rains', model: effectiveModel, site_name: cropSel.site_name }
+                         : onTracker
+                         ? { page: 'tracker', tracker_site: trackerSite, lat: trackerPlace?.lat ?? null, lon: trackerPlace?.lon ?? null,
+                             season: 'short_rains', model: effectiveModel, site_name: trackerSite }
+                         : { lat: querySite.lat, lon: querySite.lon, season: selectedSeason, model: effectiveModel,
+                             variable: mapLayer.variable, layer: mapLayer.layer, site_name: selectedSite?.site_name ?? null }}
+                       onAction={a => {
+                         if (a.action === 'open_tab' && a.tab) { setChatOpen(false); setActiveTab(a.tab) }
+                         else if (a.action === 'open_panel' && a.kind) { setChatOpen(false); setExplain(e => ({ ...e, kind: a.kind, audience: e?.audience ?? 'general' })) }
+                         else if (a.action === 'show_place' && Number.isFinite(a.lat) && Number.isFinite(a.lon)) {
+                           useDashboardStore.getState().setSelectedSite({ lat: a.lat, lon: a.lon, site_name: a.label, country })
+                         }
+                       }}/>
+      )}
+      {farmsOpen && !farmDraw && (
+        <FarmPanel farms={farms} selectedId={farmId} country={country} notice={farmNotice} onImage={onFarmImage}
+                   onSelect={id => { const f = farms.find(x => x.id === id); if (f) showFarm(f, country) }} onAdd={addFarms}
+                   onUpdate={(id, patch) => {
+                     storeFarms(farmList.map(f => f.id === id ? { ...f, ...patch } : f))
+                     const s = useDashboardStore.getState()
+                     if (patch.name && id === farmId && s.selectedSite) s.setSelectedSite({ ...s.selectedSite, site_name: patch.name })
+                   }}
+                   onDelete={id => { storeFarms(farmList.filter(f => f.id !== id)); if (id === farmId) { setFarmId(null); setFarmImage(null) } }}
+                   onDraw={() => { setDrawArea(false); setFarmNotice(null); setMobileViewMode('map'); setFarmDraw(true) }}
+                   onZoom={() => setFarmFocus(Date.now())}
+                   onClose={() => setFarmsOpen(false)}/>
+      )}
+      {explainRequest && (
+        <ExplainPanel request={explainRequest} onClose={() => setExplain(null)}
+                      onAudience={audience => setExplain(e => ({ ...e, audience }))}
+                      compareOptions={compareOptions} onCompare={compare_to => setExplain(e => ({ ...e, compare_to }))}
+                      onProfile={patch => { if (patch.site) setTrackerPageSite(patch.site); setExplain(e => ({ ...e, ...patch })) }}
+                      drawing={drawArea} onDraw={() => setDrawArea(d => !d)}
+                      onShowLayer={() => {
+                        const c = ATTENTION_LAYERS[explain?.criterion ?? 'late_onset']
+                        if (c.tab !== activeTab) setActiveTab(c.tab)
+                        setRequestedLayer({ ...c, nonce: Date.now() })
+                      }}/>
       )}
       <BulletinModal
         isOpen={bulletinModalOpen}
