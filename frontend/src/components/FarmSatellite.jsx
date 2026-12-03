@@ -28,20 +28,12 @@ function Row({ k, v, note }) {
   )
 }
 
-function Legend({ ramp, ix }) {
-  const stops = ramp.map(([v, c]) => `rgb(${c.join(',')}) ${v * 100}%`).join(', ')
+// the colour bar of the index on the map (drawn by MapPanel over the map, bottom right)
+function legendOf(ix, ramp) {
   const [lo, hi] = ix.range
-  const low = ix.ramp === 'water' ? 'dry' : ix.key === 'nbr' ? 'burned or bare' : 'bare'
-  const high = ix.ramp === 'water' ? 'moist leaves' : 'dense green'
-  return (
-    <div aria-label={`${ix.name} colours`} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <div style={{ height: 10, borderRadius: 3, background: `linear-gradient(90deg, ${stops})` }}/>
-      <div style={{ display: 'flex', justifyContent: 'space-between', ...lbl, fontSize: 11 }}>
-        <span>{lo} {low}</span><span>{+((lo + hi) / 2).toFixed(2)}</span><span>{hi} {high}</span>
-      </div>
-      <div style={{ ...lbl, fontSize: 11 }}>Grey: cloud or shadow in this view</div>
-    </div>
-  )
+  return { name: ix.name, purpose: ix.purpose, stops: ramp.map(([v, c]) => `rgb(${c.join(',')}) ${v * 100}%`).join(', '),
+           lo, mid: +((lo + hi) / 2).toFixed(2), hi,
+           low: ix.ramp === 'water' ? 'dry' : ix.key === 'nbr' ? 'burned or bare' : 'bare', high: ix.ramp === 'water' ? 'moist leaves' : 'dense green' }
 }
 
 function Comparison({ now, past }) {
@@ -142,8 +134,9 @@ export default function FarmSatellite({ farm, onImage, onResult }) {
   useEffect(() => {
     const L = st.latest
     const img = L?.imageOf ? L.imageOf(shown) : (shown === 'ndvi' ? L?.image : null)
-    onImage(showMap && img ? img : null)
-  }, [st.latest, showMap, shown, onImage])
+    const ix = s2lib?.INDICES.find(x => x.key === shown)
+    onImage(showMap && img ? { ...img, legend: ix ? legendOf(ix, s2lib.RAMPS[ix.ramp]) : null } : null)
+  }, [st.latest, showMap, shown, onImage, s2lib])
   useEffect(() => { onResult?.(st.latest ? st : null) }, [st, onResult])
   const save = patch => setSt(s => { const n = { ...s, ...patch }; cache.set(key, n); return n })
 
@@ -233,7 +226,7 @@ export default function FarmSatellite({ farm, onImage, onResult }) {
               <input type="checkbox" checked={showMap} onChange={e => setShowMap(e.target.checked)}/> Show {ix?.name ?? 'NDVI'} on the map
             </label>
           )}
-          {L.image && showMap && ix && <Legend ramp={s2lib.RAMPS[ix.ramp]} ix={ix}/>}
+          {L.image && showMap && ix && <p style={{ margin: 0, ...lbl }}>The colour bar of {ix.name} is on the map, bottom right.</p>}
           {!st.past && busy !== 'past' && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" style={btn} onClick={compare} disabled={!!busy}>Compare with the past 5 years (up to {big ? '60' : '20'} MB)</button>

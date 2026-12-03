@@ -425,6 +425,14 @@ def main():
             log("vegetation anomaly: Earth Engine took over 20 min; previous veg.csv kept")
         elif rc:
             log(f"vegetation anomaly: failed (exit {rc}); previous veg.csv kept")
+        # the twelve Sentinel-2 indices of each site and farm boundary file (data/farms/), view by view since 2019, for
+        # the time series of My farms and the Crop outlook tab; the first run makes the past years, later runs only
+        # the last weeks; at most 25 min of Earth Engine (it goes on the next day from where it stopped)
+        rc = run_limited([PY, str(BASE_DIR / "scripts" / "s2_index_series.py"), "--max-minutes", "25"], 30, env)
+        if rc is None:
+            log("vegetation index series: took over 30 min; previous series kept")
+        elif rc:
+            log(f"vegetation index series: failed (exit {rc}); previous series kept")
     subprocess.run([PY, str(BASE_DIR / "scripts" / "site_report.py"), "--seasonal-dir", str(OUT_DIR)], check=True, env=env)
     subprocess.run([PY, str(BASE_DIR / "scripts" / "export_dashboard_data.py")], check=False, env=env)
     subprocess.run([PY, str(BASE_DIR / "scripts" / "build_results_report.py")], check=False, env=env)
