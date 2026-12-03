@@ -19,7 +19,7 @@ import secrets
 from . import store
 
 TABLE, DIARY, SIMS = "farms", "farm_diary", "farm_sims"
-MAX_HA = 10000
+MAX_HA = 20000  # large research farms (Kapiti is about 12,900 ha)
 MAX_VERTICES = 5000
 CROPS = {"maize_early": "Early-maturing maize", "maize_medium": "Medium-maturing maize", "sorghum": "Sorghum", "bean": "Dry bean"}
 STAGES = ("emerged", "vegetative", "flowering", "grain filling", "mature")

@@ -32,6 +32,8 @@ def test_geometry_is_checked_and_measured():
         farms.check_geometry({"type": "Polygon", "coordinates": [[[250000, 9750000], [250100, 9750000], [250100, 9750100], [250000, 9750000]]]})
     with pytest.raises(ValueError, match="at most"):
         farms.check_geometry({"type": "Polygon", "coordinates": [[[37, -2], [37.2, -2], [37.2, -1.8], [37, -1.8], [37, -2]]]})
+    big = farms.check_geometry({"type": "Polygon", "coordinates": [[[37, -2], [37.1, -2], [37.1, -1.9], [37, -1.9], [37, -2]]]})
+    assert 12000 < big["area_ha"] < 12700          # a research-station-sized farm (Kapiti is about 12,900 ha) is accepted
     with pytest.raises(ValueError):
         farms.check_geometry({"type": "Point", "coordinates": [37, -2]})
 
