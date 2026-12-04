@@ -1,5 +1,5 @@
 product,label,last_day,days,days_missing,ond_zone_mean_mm,ond_zone_normal_mm,ond_zone_pct_normal,ond_zone_pct_onset_detected
-chirps,CHIRPS (final+prelim),2026-11-25,56,0,152.8,162.6,94.0,83.0
+chirps,CHIRPS (final+prelim),2026-11-30,61,0,155.3,180.0,86.0,82.0
 arc2,ARC2 (NOAA CPC),2026-12-02,63,0,121.9,186.4,65.0,39.0
 tamsat,TAMSAT v3.1,2026-11-30,61,0,167.5,180.0,93.0,62.0
 pdirnow,PDIR-Now (UCI CHRS),2026-12-01,62,0,177.4,183.3,97.0,53.0
