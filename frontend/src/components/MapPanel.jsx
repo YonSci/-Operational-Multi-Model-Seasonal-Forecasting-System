@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { Fragment, useEffect, useRef, useState, useMemo } from 'react'
 import * as mapboxgl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import { CloudRain, MapPin, FileDown } from 'lucide-react'
+import { CloudRain, MapPin, Layers, ChevronDown, Map as MapIcon } from 'lucide-react'
 import useDashboardStore from '../store/useDashboardStore'
 import DiagnosticAgreementModal, { AUDITED_20_SITES_ETHIOPIA } from './DiagnosticAgreementModal'
+
+// Layer picker: panel, column heads, row names (readable sizes; the lists used 8-9 px text before)
+const PICK_PANEL = { marginTop: 4, borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.35)', background: 'var(--bg-elevated)',
+                     border: '1px solid var(--border-primary)', padding: 12, minWidth: 300, maxWidth: 'calc(100vw - 40px)', overflowX: 'auto' }
+const PICK_HEAD = { fontSize: 12, fontWeight: 700, color: 'var(--accent-text)', textAlign: 'center', padding: '2px 0' }
+const PICK_ROW = { fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', paddingLeft: 2 }
+const PICK_ROWS = ['Onset', 'Cessation', 'Season length']
 
 if (typeof mapboxgl.setWorkerUrl === 'function') {
   mapboxgl.setWorkerUrl(workerUrl)
@@ -22,6 +29,7 @@ const STYLE_DARK  = {
         "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
       ],
       "tileSize": 256,
+      "maxzoom": 16,
       "attribution": "(c) Esri, HERE, Garmin, (c) OpenStreetMap contributors"
     }
   },
@@ -36,6 +44,7 @@ const STYLE_LIGHT = {
         "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
       ],
       "tileSize": 256,
+      "maxzoom": 16,
       "attribution": "(c) Esri, HERE, Garmin, (c) OpenStreetMap contributors"
     }
   },
@@ -52,6 +61,7 @@ const STYLE_OSM = {
         "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png"
       ],
       "tileSize": 256,
+      "maxzoom": 19,
       "attribution": "(c) OpenStreetMap contributors"
     }
   },
@@ -66,10 +76,27 @@ const STYLE_SATELLITE = {
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
       ],
       "tileSize": 256,
+      "maxzoom": 18,
       "attribution": "(c) Esri, Maxar, Earthstar Geographics"
     }
   },
   "layers": [{ "id": "esri-satellite-layer", "type": "raster", "source": "esri-satellite" }]
+}
+// Satellite with place names, borders and roads on top (Esri reference overlays): where a farm is, while drawing it
+const esriRef = name => ({ type: 'raster', tileSize: 256, maxzoom: 18, attribution: '(c) Esri',
+                           tiles: [`https://server.arcgisonline.com/ArcGIS/rest/services/Reference/${name}/MapServer/tile/{z}/{y}/{x}`] })
+const STYLE_HYBRID = {
+  "version": 8,
+  "sources": {
+    "esri-satellite": STYLE_SATELLITE.sources["esri-satellite"],
+    "esri-roads": esriRef('World_Transportation'),
+    "esri-places": esriRef('World_Boundaries_and_Places'),
+  },
+  "layers": [
+    { "id": "esri-satellite-layer", "type": "raster", "source": "esri-satellite" },
+    { "id": "esri-roads-layer", "type": "raster", "source": "esri-roads" },
+    { "id": "esri-places-layer", "type": "raster", "source": "esri-places" },
+  ]
 }
 const STYLE_TOPO = {
   "version": 8,
@@ -80,6 +107,7 @@ const STYLE_TOPO = {
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
       ],
       "tileSize": 256,
+      "maxzoom": 16,
       "attribution": "(c) Esri, USGS, NOAA"
     }
   },
@@ -90,6 +118,7 @@ const BASEMAPS = {
   dark:      { style: STYLE_DARK,      label: 'Dark' },
   osm:       { style: STYLE_OSM,       label: 'OpenStreetMap' },
   satellite: { style: STYLE_SATELLITE, label: 'Satellite' },
+  hybrid:    { style: STYLE_HYBRID,    label: 'Satellite + names' },
   topo:      { style: STYLE_TOPO,      label: 'Topographic' },
 }
 
@@ -177,15 +206,15 @@ const CS = {
   cess_rpss_w:   { s:[100,115,125,135,145,155,170],c:['#1a9850','#66bd63','#a6d96a','#ffffbf','#fdae61','#f46d43','#d73027'], label:'Cessation P50 RPSS-Weighted (DOY)' },
   lgp_rpss_w:    { s:[20,30,40,50,60,70,90],       c:['#d73027','#f46d43','#fdae61','#ffffbf','#a6d96a','#66bd63','#1a9850'], label:'Season Length RPSS-Weighted (days)' },
   // Probabilistic tab keyed by PROB_LAYERS id
-  p_onset_bn:   { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#c7e9b4','#7fcdbb','#41b6c4','#2c7fb8','#253494'],           label:'P(BN) Onset' },
+  p_onset_bn:   { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#c7e9b4','#7fcdbb','#41b6c4','#2c7fb8','#253494'],           label:'P(BN) Onset (early)' },
   p_onset_nn:   { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#f7f7f7','#d9d9d9','#bdbdbd','#969696','#636363','#252525'],            label:'P(NN) Onset' },
-  p_onset_an:   { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#fee391','#fec44f','#fe9929','#d95f0e','#993404'],            label:'P(AN) Onset' },
-  p_cess_bn:    { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#c7e9b4','#7fcdbb','#41b6c4','#2c7fb8','#253494'],           label:'P(BN) Cessation' },
+  p_onset_an:   { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#fee391','#fec44f','#fe9929','#d95f0e','#993404'],            label:'P(AN) Onset (late)' },
+  p_cess_bn:    { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#c7e9b4','#7fcdbb','#41b6c4','#2c7fb8','#253494'],           label:'P(BN) Cessation (early)' },
   p_cess_nn:    { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#f7f7f7','#d9d9d9','#bdbdbd','#969696','#636363','#252525'],            label:'P(NN) Cessation' },
-  p_cess_an:    { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#fee391','#fec44f','#fe9929','#d95f0e','#993404'],            label:'P(AN) Cessation' },
-  p_lgp_bn:     { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#c7e9b4','#7fcdbb','#41b6c4','#2c7fb8','#253494'],           label:'P(BN) Season Length' },
+  p_cess_an:    { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#fee391','#fec44f','#fe9929','#d95f0e','#993404'],            label:'P(AN) Cessation (late)' },
+  p_lgp_bn:     { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#c7e9b4','#7fcdbb','#41b6c4','#2c7fb8','#253494'],           label:'P(BN) Season Length (short)' },
   p_lgp_nn:     { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#f7f7f7','#d9d9d9','#bdbdbd','#969696','#636363','#252525'],            label:'P(NN) Season Length' },
-  p_lgp_an:     { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#fee391','#fec44f','#fe9929','#d95f0e','#993404'],            label:'P(AN) Season Length' },
+  p_lgp_an:     { s:[0.2,0.27,0.33,0.4,0.5,0.6], c:['#ffffcc','#fee391','#fec44f','#fe9929','#d95f0e','#993404'],            label:'P(AN) Season Length (long)' },
   p_failure:    { s:[0,0.05,0.1,0.2,0.3,0.5],    c:['#f7f7f7','#cccccc','#969696','#636363','#252525','#000000'],            label:'P(Season Failure)' },
   chirps_p50_onset: { s:[50,65,75,85,95,105,120],     c:['#1a9850','#66bd63','#a6d96a','#ffffbf','#fdae61','#f46d43','#d73027'], label:'CHIRPS Onset P50 (DOY)' },
   chirps_p50_cess:  { s:[100,115,125,135,145,155,170], c:['#1a9850','#66bd63','#a6d96a','#ffffbf','#fdae61','#f46d43','#d73027'], label:'CHIRPS Cessation P50 (DOY)' },
@@ -458,15 +487,15 @@ const MRF_LAYERS = [
 // Probabilistic-only layers -- shown only when activeTab === 'probabilistic'
 const PROB_LAYERS = [
   { id:'tercile_rainfall', label:'Rainfall Terciles (OND 2026)', variable:'rainfall', layer:'tercile', group:'Tercile' },
-  { id:'p_onset_bn',  label:'P(BN) Onset',          variable:'onset',     layer:'prob_bn', group:'BN' },
+  { id:'p_onset_bn',  label:'P(BN) Onset (early)',          variable:'onset',     layer:'prob_bn', group:'BN' },
   { id:'p_onset_nn',  label:'P(NN) Onset',           variable:'onset',     layer:'prob_nn', group:'NN' },
-  { id:'p_onset_an',  label:'P(AN) Onset',           variable:'onset',     layer:'prob_an', group:'AN' },
-  { id:'p_cess_bn',   label:'P(BN) Cessation',       variable:'cessation', layer:'prob_bn', group:'BN' },
+  { id:'p_onset_an',  label:'P(AN) Onset (late)',           variable:'onset',     layer:'prob_an', group:'AN' },
+  { id:'p_cess_bn',   label:'P(BN) Cessation (early)',       variable:'cessation', layer:'prob_bn', group:'BN' },
   { id:'p_cess_nn',   label:'P(NN) Cessation',       variable:'cessation', layer:'prob_nn', group:'NN' },
-  { id:'p_cess_an',   label:'P(AN) Cessation',       variable:'cessation', layer:'prob_an', group:'AN' },
-  { id:'p_lgp_bn',    label:'P(BN) Season Length',   variable:'lgp',       layer:'prob_bn', group:'BN' },
+  { id:'p_cess_an',   label:'P(AN) Cessation (late)',       variable:'cessation', layer:'prob_an', group:'AN' },
+  { id:'p_lgp_bn',    label:'P(BN) Season Length (short)',   variable:'lgp',       layer:'prob_bn', group:'BN' },
   { id:'p_lgp_nn',    label:'P(NN) Season Length',   variable:'lgp',       layer:'prob_nn', group:'NN' },
-  { id:'p_lgp_an',    label:'P(AN) Season Length',   variable:'lgp',       layer:'prob_an', group:'AN' },
+  { id:'p_lgp_an',    label:'P(AN) Season Length (long)',   variable:'lgp',       layer:'prob_an', group:'AN' },
   { id:'p_failure',   label:'P(Season Failure)',      variable:'onset',     layer:'failure', group:'Failure' },
 ]
 
@@ -722,9 +751,9 @@ function fmtTip(props, L, year = 2026, activeSeason = '') {
 
     // Probability layers
     } else if (L.includes('prob_bn') || L === 'prob_bn') {
-      lines.push('P(Below Normal): ' + (mv * 100).toFixed(0) + '%')
+      lines.push('Chance of ' + (isOnset ? 'an early onset' : isCess ? 'an early end of the rains' : 'a short season') + ' (BN): ' + (mv * 100).toFixed(0) + '%')
     } else if (L.includes('prob_an') || L === 'prob_an') {
-      lines.push('P(Above Normal): ' + (mv * 100).toFixed(0) + '%')
+      lines.push('Chance of ' + (isOnset ? 'a late onset' : isCess ? 'a late end of the rains' : 'a long season') + ' (AN): ' + (mv * 100).toFixed(0) + '%')
     } else if (L.includes('failure') || L === 'failure') {
       lines.push('P(Season Failure): ' + (mv * 100).toFixed(0) + '%')
     } else if (L === 'prob_nn' || L.includes('prob_nn')) {
@@ -1004,6 +1033,90 @@ function applyBoundaryLayers(map, boundaryData, showAdmin0, showAdmin1, darkMode
 }
 
 // -- Main: gridData arrives as prop from App.jsx ---------------------------
+// Forecast assistant: the drawn area as a rectangle on the map ([[x1, y1], [x2, y2]]), or none
+function showAssistantArea(map, corners) {
+  const data = { type: 'FeatureCollection', features: corners ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon',
+    coordinates: [[[corners[0][0], corners[0][1]], [corners[1][0], corners[0][1]], [corners[1][0], corners[1][1]],
+                   [corners[0][0], corners[1][1]], [corners[0][0], corners[0][1]]]] } }] : [] }
+  try {
+    if (!map.getSource('assistant-area')) {
+      if (!corners) return
+      map.addSource('assistant-area', { type: 'geojson', data })
+      map.addLayer({ id: 'assistant-area-fill', type: 'fill', source: 'assistant-area', paint: { 'fill-color': '#1f6fa8', 'fill-opacity': 0.15 } })
+      map.addLayer({ id: 'assistant-area-line', type: 'line', source: 'assistant-area', paint: { 'line-color': '#1f6fa8', 'line-width': 2.5 } })
+    } else {
+      map.getSource('assistant-area').setData(data)
+    }
+  } catch (_) { /* the style is reloading: the next change redraws it */ }
+}
+
+// Farm boundaries (FarmPanel): the selected farm with the outlines of the 0.25-degree cells it overlaps, and the
+// outline being drawn. Added on first use, and again after a basemap change (the effects re-run on mapReady).
+const FARM_EMPTY = { type: 'FeatureCollection', features: [] }
+function farmLayers(map) {
+  if (map.getSource('farm')) return
+  map.addSource('farm-cells', { type: 'geojson', data: FARM_EMPTY })
+  map.addSource('farm', { type: 'geojson', data: FARM_EMPTY })
+  map.addSource('farm-draft', { type: 'geojson', data: FARM_EMPTY })
+  map.addSource('farm-pt', { type: 'geojson', data: FARM_EMPTY })
+  map.addLayer({ id: 'farm-cells-line', type: 'line', source: 'farm-cells', paint: { 'line-color': '#7c3aed', 'line-width': 1.5, 'line-dasharray': [3, 2] } })
+  map.addLayer({ id: 'farm-fill', type: 'fill', source: 'farm', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.25 } })
+  map.addLayer({ id: 'farm-line', type: 'line', source: 'farm', paint: { 'line-color': '#b45309', 'line-width': 2.5 } })
+  map.addLayer({ id: 'farm-draft-line', type: 'line', source: 'farm-draft', filter: ['==', ['geometry-type'], 'LineString'],
+                 paint: { 'line-color': '#b45309', 'line-width': 2, 'line-dasharray': [2, 1] } })
+  map.addLayer({ id: 'farm-draft-pts', type: 'circle', source: 'farm-draft', filter: ['==', ['geometry-type'], 'Point'],
+                 paint: { 'circle-radius': 4, 'circle-color': '#ffffff', 'circle-stroke-color': '#b45309', 'circle-stroke-width': 2 } })
+  // zoomed out, a small farm is a pixel or less: a dot marks where it is
+  map.addLayer({ id: 'farm-dot', type: 'circle', source: 'farm-pt', maxzoom: 12.5,
+                 paint: { 'circle-radius': 6, 'circle-color': '#b45309', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } })
+}
+// the middle of a geometry's bounding box: where the farm dot goes
+function geomCentre(geometry) {
+  const xs = [], ys = []
+  const walk = c => { if (typeof c[0] === 'number') { xs.push(c[0]); ys.push(c[1]) } else c.forEach(walk) }
+  walk(geometry.coordinates)
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
+}
+function showFarm(map, geometry, cells) {
+  try {
+    if (!geometry && !map.getSource('farm')) return
+    farmLayers(map)
+    map.getSource('farm').setData(geometry ? { type: 'Feature', properties: {}, geometry } : FARM_EMPTY)
+    map.getSource('farm-pt')?.setData(geometry ? { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: geomCentre(geometry) } } : FARM_EMPTY)
+    const h = 0.125
+    map.getSource('farm-cells').setData({ type: 'FeatureCollection', features: (geometry ? cells ?? [] : []).map(c => ({ type: 'Feature', properties: {},
+      geometry: { type: 'Polygon', coordinates: [[[c.lon - h, c.lat - h], [c.lon + h, c.lat - h], [c.lon + h, c.lat + h], [c.lon - h, c.lat + h], [c.lon - h, c.lat - h]]] } })) })
+  } catch (_) { /* the style is reloading: the effect redraws it */ }
+}
+// the farm's NDVI image (FarmSatellite) between the cell outlines and the farm outline; the farm's tint is off meanwhile
+function showFarmImage(map, image) {
+  try {
+    if (!image) {
+      if (map.getLayer('farm-img')) map.removeLayer('farm-img')
+      if (map.getSource('farm-img')) map.removeSource('farm-img')
+      if (map.getLayer('farm-fill')) map.setPaintProperty('farm-fill', 'fill-opacity', 0.25)
+      return
+    }
+    farmLayers(map)
+    const src = map.getSource('farm-img')
+    if (src) src.updateImage({ url: image.url, coordinates: image.coordinates })
+    else {
+      map.addSource('farm-img', { type: 'image', url: image.url, coordinates: image.coordinates })
+      map.addLayer({ id: 'farm-img', type: 'raster', source: 'farm-img', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, 'farm-fill')
+    }
+    map.setPaintProperty('farm-fill', 'fill-opacity', 0)
+  } catch (_) { /* the style is reloading: the effect redraws it */ }
+}
+function showFarmDraft(map, pts) {
+  try {
+    if (!pts.length && !map.getSource('farm-draft')) return
+    farmLayers(map)
+    const feats = pts.map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }))
+    if (pts.length > 1) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.length > 2 ? [...pts, pts[0]] : pts } })
+    map.getSource('farm-draft').setData({ type: 'FeatureCollection', features: feats })
+  } catch (_) { /* the style is reloading */ }
+}
+
 export default function MapPanel({
   darkMode=false,
   selectedModel='',
@@ -1014,7 +1127,16 @@ export default function MapPanel({
   country='kenya',
   selectedSeason='short_rains',
   selectedYear=2026,
-  onOpenBulletin
+  onOpenBulletin,
+  drawArea=false,           // forecast assistant: next two clicks draw a rectangle, reported by onAreaDrawn
+  onAreaDrawn,
+  drawnArea=null,           // forecast assistant: [west, south, east, north] of the area being explained, or null
+  requestedLayer=null,      // forecast assistant: {variable, layer, nonce} to show on the map
+  farmDraw=false,           // farm boundaries: clicks add corners of a farm outline, reported by onFarmDrawn(ring)
+  onFarmDrawn,
+  onFarmDrawCancel,
+  farm=null,                // farm boundaries: {geometry, cells: [{lat, lon}], bounds: [w, s, e, n], focus, image: {url, coordinates} | null}
+  farmMode=false,           // My farms is open (or a farm is being drawn): satellite basemap, forecast layer off unless asked for
 }) {
   const activeSeason = detectSeason(selectedSeason, country, gridData)
   const isShort = activeSeason === 'short_rains'
@@ -1027,10 +1149,96 @@ export default function MapPanel({
   const mapReadyRef  = useRef(false)
   const countryView  = COUNTRY_VIEWS[country] ?? COUNTRY_VIEWS.kenya
   const rasterRef    = useRef(null)
+  // My farms: the forecast colours are hidden over the satellite view unless the user turns them back on
+  const [farmForecast, setFarmForecast] = useState(false)
+  const hideForecastRef = useRef(false)
+  hideForecastRef.current = farmMode && !farmForecast
+  const forecastOpacity = () => (hideForecastRef.current || !COUNTRY_VIEWS[countryRef.current]?.available ? 0 : 0.85)
   const currentStyleRef = useRef(null)  // tracks what style is loaded: prevents spurious setStyle
   const [mapReady,   setMapReady]    = useState(false)
+  const drawRef = useRef({ on: false, first: null, cb: null })
+  useEffect(() => { drawRef.current = { on: drawArea, first: null, cb: onAreaDrawn } }, [drawArea, onAreaDrawn])
+  // the rectangle shown follows the area being explained (none when the panel shows something else)
+  const drawnKey = drawnArea ? drawnArea.join(',') : ''
+  useEffect(() => {
+    const m = mapRef.current
+    if (!m || !mapReady) return
+    const b = drawnKey ? drawnKey.split(',').map(Number) : null
+    showAssistantArea(m, b ? [[b[0], b[1]], [b[2], b[3]]] : null)
+  }, [drawnKey, mapReady])
+  // farm boundaries: the outline being drawn (corners as [lon, lat])
+  const farmDrawRef = useRef({ on: false, pts: [], done: null })
+  const [farmPts, setFarmPts] = useState(0)
+  const finishFarm = () => {
+    const d = farmDrawRef.current
+    if (d.pts.length < 3) return
+    const ring = [...d.pts, d.pts[0]]
+    d.pts = []; setFarmPts(0)
+    if (mapRef.current) showFarmDraft(mapRef.current, [])
+    if (d.done) d.done(ring)
+  }
+  const undoFarm = () => {
+    const d = farmDrawRef.current
+    d.pts = d.pts.slice(0, -1); setFarmPts(d.pts.length)
+    if (mapRef.current) showFarmDraft(mapRef.current, d.pts)
+  }
+  useEffect(() => {
+    const d = farmDrawRef.current
+    d.on = farmDraw; d.done = onFarmDrawn; d.pts = []; setFarmPts(0)
+    const m = mapRef.current
+    if (!m) return
+    showFarmDraft(m, [])
+    try { if (farmDraw) m.doubleClickZoom.disable(); else m.doubleClickZoom.enable() } catch (_) { /* map rebuilding */ }
+    if (!farmDraw) return
+    const onKey = e => { if (e.key === 'Escape' && onFarmDrawCancel) onFarmDrawCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [farmDraw, onFarmDrawn, onFarmDrawCancel])
+  const farmGeomKey = farm ? JSON.stringify(farm.geometry) : ''
+  useEffect(() => {
+    const m = mapRef.current
+    if (!m || !mapReady) return
+    showFarm(m, farm?.geometry ?? null, farm?.cells)
+    showFarmDraft(m, farmDrawRef.current.pts)
+  }, [farmGeomKey, mapReady])   // eslint-disable-line react-hooks/exhaustive-deps
+  const farmImageUrl = farm?.image?.url ?? ''
+  useEffect(() => {
+    const m = mapRef.current
+    if (!m || !mapReady) return
+    showFarmImage(m, farm?.image ?? null)
+  }, [farmImageUrl, farmGeomKey, mapReady])   // eslint-disable-line react-hooks/exhaustive-deps
+  // When a farm is selected (focus changes, not on every redraw), show its forecast cell(s) and some of the cells
+  // around them: the forecast the farm gets, in context. Zoomed in on the field the map would be one cell.
+  const farmFocus = farm?.focus ?? null
+  useEffect(() => {
+    const m = mapRef.current
+    if (!m || !mapReady || !farmFocus || !farm?.bounds) return
+    const cells = farm.cells ?? []
+    const pad = 0.125 + 0.1   // half a 0.25 deg cell, plus a strip of the neighbours
+    const box = cells.length
+      ? [Math.min(...cells.map(c => c.lon)) - pad, Math.min(...cells.map(c => c.lat)) - pad, Math.max(...cells.map(c => c.lon)) + pad, Math.max(...cells.map(c => c.lat)) + pad]
+      : farm.bounds
+    const [w, s, e, n] = box
+    try { m.fitBounds([[w, s], [e, n]], { padding: 40, maxZoom: cells.length ? 11 : 13, duration: 600 }) } catch (_) { /* map rebuilding */ }
+  }, [farmFocus, mapReady])   // eslint-disable-line react-hooks/exhaustive-deps
+  // the Sentinel-2 view is about the field itself: zoom to the field when its image arrives
+  useEffect(() => {
+    const m = mapRef.current
+    if (!m || !mapReady || !farm?.image?.url || !farm?.bounds) return
+    const [w, s, e, n] = farm.bounds
+    try { m.fitBounds([[w, s], [e, n]], { padding: 60, maxZoom: 16, duration: 600 }) } catch (_) { /* map rebuilding */ }
+  }, [farm?.image?.url, mapReady])   // eslint-disable-line react-hooks/exhaustive-deps
   const [basemapId,  setBasemapId]   = useState(darkMode?'dark':'light')
-  const [showBasemaps, setShowBasemaps] = useState(false)
+  const [showBasemaps, setShowBasemaps] = useState(false)   // the Map menu: basemap, borders, counties, stations
+  const mapMenuRef = useRef(null)
+  useEffect(() => {
+    if (!showBasemaps) return undefined
+    const away = e => { if (mapMenuRef.current && !mapMenuRef.current.contains(e.target)) setShowBasemaps(false) }
+    const esc = e => { if (e.key === 'Escape') setShowBasemaps(false) }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [showBasemaps])
   const basemapRef   = useRef(basemapId)
   const [showAdmin0, setShowAdmin0]  = useState(true)
   const [showAdmin1, setShowAdmin1]  = useState(false)
@@ -1076,6 +1284,15 @@ export default function MapPanel({
       if (onLayerChange) onLayerChange({variable: cfg.variable, layer: cfg.layer})
     }
   }, [activeTab])
+  useEffect(() => {
+    if (!requestedLayer) return
+    const lists = activeTab === 'validation' ? VAL_LAYERS : activeTab === 'historical' ? HIST_LAYERS : activeTab === 'probabilistic' ? PROB_LAYERS
+      : activeTab === 'multimodel' ? MULTI_LAYERS : activeTab === 'medium' ? MRF_LAYERS : joinedRun ? JOINED_LAYERS : LAYERS
+    const cfg = lists.find(l => l.variable === requestedLayer.variable && l.layer === requestedLayer.layer)
+    if (cfg) { setActiveLayer(cfg.id); if (onLayerChange) onLayerChange({ variable: cfg.variable, layer: cfg.layer }) }
+  // runs per request (nonce) and after a tab switch, not when the callbacks' identity changes
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedLayer?.nonce, activeTab])
   const [tooltip,    setTooltip]     = useState(null)
 
   const setSelectedSite = useDashboardStore(s=>s.setSelectedSite)
@@ -1124,44 +1341,33 @@ export default function MapPanel({
   }
   // the Sub-seasonal view's list has no rainfall terciles: leave that layer for the list's first
   useEffect(() => { if (!ALL_LAYERS.some(l => l.id === activeLayer)) handleLayerChange(ALL_LAYERS[0].id) }, [joinedRun])
-  // onset / cessation / season length by median and anomaly (default and medium-range layer lists)
-  const seasonGrid = () => (
-    <>
-      <div style={{display:'grid',gridTemplateColumns:'80px 1fr 1fr',gap:3,marginBottom:4}}>
-        <div/>
-        {['Median','Anomaly'].map(g=>(
-
-          <div key={g} style={{fontSize:8,fontWeight:700,textTransform:'uppercase',
-                               letterSpacing:'0.08em',color:'var(--accent-blue)',
-                               textAlign:'center',padding:'2px 0'}}>{g}</div>
-        ))}
-      </div>
-      {[
-        {row:'Onset',      ids:['onset_med','onset_anom']},
-        {row:'Cessation',  ids:['cess_med','cess_anom']},
-        {row:'Season Len', ids:['lgp_med','lgp_anom']},
-      ].map(({row,ids})=>(
-        <div key={row} style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr',gap:4,marginBottom:4}}>
-          <div style={{fontSize:9,color:'var(--text-muted)',display:'flex',alignItems:'center',
-                       paddingLeft:2,fontWeight:600}}>{row}</div>
-          {ids.map(id=>{
-            const l=ALL_LAYERS.find(x=>x.id===id)
-            if(!l) return <div key={id}/>
-            const active=l.id===activeLayer
-            return (
-              <button key={id} onClick={()=>handleLayerChange(id)}
-                style={{padding:'5px 4px',borderRadius:5,fontSize:9,cursor:'pointer',
-                        textAlign:'center',border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
-                        background:active?'var(--accent-blue)':'var(--bg-surface)',
-                        color:active?'#fff':'var(--text-secondary)',fontWeight:active?700:400}}>
-                {l.group?.slice(0,3)??id}
-              </button>
-            )
-          })}
-        </div>
+  // one layer button; a grid of them with the onset / cessation / season length rows
+  const pickBtn = (l, extra, text) => {
+    const active = l.id === activeLayer
+    return (
+      <button key={l.id} type="button" onClick={() => handleLayerChange(l.id)} aria-pressed={active} title={l.label}
+        style={{minHeight:34, padding:'6px 6px', borderRadius:6, fontSize:13, cursor:'pointer', textAlign:'center',
+                border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
+                background:active?'var(--accent-blue)':'var(--bg-surface)',
+                color:active?'#fff':'var(--text-primary)', fontWeight:active?700:500, ...extra}}>
+        {text ?? l.group ?? l.label}
+      </button>
+    )
+  }
+  const layerGrid = (heads, rows, list) => (
+    <div style={{display:'grid', gridTemplateColumns:`96px repeat(${heads.length}, minmax(58px, 1fr))`, gap:5}}>
+      <div/>
+      {heads.map(g => <div key={g} style={PICK_HEAD}>{g}</div>)}
+      {rows.map((ids, r) => (
+        <Fragment key={PICK_ROWS[r]}>
+          <div style={PICK_ROW}>{PICK_ROWS[r]}</div>
+          {ids.map(id => { const l = list.find(x => x.id === id); return l ? pickBtn(l) : <div key={id}/> })}
+        </Fragment>
       ))}
-    </>
+    </div>
   )
+  // onset / cessation / season length by median and anomaly (default and medium-range layer lists)
+  const seasonGrid = () => layerGrid(['Median', 'Anomaly'], [['onset_med', 'onset_anom'], ['cess_med', 'cess_anom'], ['lgp_med', 'lgp_anom']], ALL_LAYERS)
 
   // Build raster
   const [raster, setRaster] = useState(null)
@@ -1203,7 +1409,8 @@ export default function MapPanel({
       map=new mapboxgl.Map({
         container:mapContainer.current,
         style:initialStyle,
-        center:[37.9,0.0],zoom:5.4,minZoom:3,maxZoom:12
+        center:[37.9,0.0],zoom:5.4,minZoom:3,maxZoom:18,   // 18: close enough to draw a small farm on the satellite view
+        attributionControl:false                           // added bottom-left below: the legend covers bottom-right
       })
       map.on('error', e => {
         if (e?.error instanceof mapboxgl.GPUInitializationError) { console.error('[Map] graphics error:', e.error); setMapFailure('unsupported') }
@@ -1212,7 +1419,8 @@ export default function MapPanel({
       map.on('webglcontextrestored', () => setMapFailure(null))
       map.fitBounds(countryView.bounds,{padding:30,duration:0})
       map.addControl(new mapboxgl.NavigationControl({showCompass:false}),'top-right')
-      map.addControl(new mapboxgl.ScaleControl({unit:'metric'}),'bottom-right')
+      map.addControl(new mapboxgl.ScaleControl({unit:'metric'}),'bottom-left')
+      map.addControl(new mapboxgl.AttributionControl({compact:true}),'bottom-left')
     } catch (err) {
       console.error('[Map init] interactive map unavailable:', err)
       try { map?.remove() } catch { /* half-built map */ }
@@ -1220,6 +1428,9 @@ export default function MapPanel({
       return
     }
     map.on('load',()=>{
+      // the credits start folded to their (i) button, as they do after the first pan, so they don't cover the map
+      const attrib = mapContainer.current?.querySelector('.maplibregl-ctrl-attrib')
+      attrib?.classList.remove('maplibregl-compact-show'); attrib?.removeAttribute('open')
       if(mapReadyRef.current) return   // guard double-fire
       setupLayers(map, darkRef.current, countryRef.current, ()=>{
         console.log('[Map init] setupLayers complete')
@@ -1233,14 +1444,41 @@ export default function MapPanel({
             console.log('[Map init] raster applied from cache')
           }catch(e){ console.warn('init raster apply failed:',e) }
         }
-        try{ map.setPaintProperty('forecast-img','raster-opacity',COUNTRY_VIEWS[countryRef.current]?.available?0.85:0) }catch(_){}
+        try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
         applyBoundaryLayers(map, boundaryDataRef.current, showAdmin0Ref.current, showAdmin1Ref.current, darkRef.current)
         setMapReady(true)
       }, showStationsRef.current)
     })
 
     const handleMapClick = (e) => {
+      // farm boundaries: drawing a farm takes the clicks (a click on the first corner closes the outline)
+      if (farmDrawRef.current.on) {
+        const d = farmDrawRef.current
+        const p = [e.lngLat.lng, e.lngLat.lat]
+        const px = q => map.project(q)
+        const near = (q, tol) => { const a = px(q); return Math.hypot(a.x - e.point.x, a.y - e.point.y) <= tol }
+        if (d.pts.length >= 3 && near(d.pts[0], 10)) { finishFarm(); return }
+        if (d.pts.length && near(d.pts[d.pts.length - 1], 4)) return      // the second click of a double-click
+        d.pts = [...d.pts, p]; setFarmPts(d.pts.length)
+        showFarmDraft(map, d.pts)
+        return
+      }
       if(!COUNTRY_VIEWS[countryRef.current]?.available) return
+      // forecast assistant: drawing an area takes the clicks (first corner, then the opposite corner)
+      if (drawRef.current.on) {
+        const p = [e.lngLat.lng, e.lngLat.lat]
+        const d = drawRef.current
+        if (!d.first) {
+          d.first = p
+          showAssistantArea(map, [p, p])
+        } else {
+          const a = d.first
+          d.first = null
+          showAssistantArea(map, [a, p])
+          if (d.cb) d.cb([Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[0], p[0]), Math.max(a[1], p[1])])
+        }
+        return
+      }
 
       // 1. Monitored farm site clicked (only when stations overlay is ON)
       if (showStationsRef.current) {
@@ -1295,6 +1533,8 @@ export default function MapPanel({
     }
 
     const handleMouseMove = (e) => {
+      if (farmDrawRef.current.on) { map.getCanvas().style.cursor = 'crosshair'; setTooltip(null); return }
+      if (hideForecastRef.current) { map.getCanvas().style.cursor = ''; setTooltip(null); return }
       if(!COUNTRY_VIEWS[countryRef.current]?.available) return
 
       // Check farm sites first (only when stations overlay is ON)
@@ -1361,6 +1601,7 @@ export default function MapPanel({
     })
 
     map.on('click', handleMapClick)
+    map.on('dblclick', () => { if (farmDrawRef.current.on) finishFarm() })
     map.on('mousemove', handleMouseMove)
     map.on('mouseleave', handleMouseLeave)
     window.__map = map
@@ -1387,7 +1628,8 @@ export default function MapPanel({
     if(currentStyleRef.current===targetStyle) return   // already correct, don't wipe sources
     currentStyleRef.current=targetStyle
     mapReadyRef.current=false; setMapReady(false); setTooltip(null)
-    map.setStyle(targetStyle)
+    // diff:false: a full reload, which fires style.load (a diffed update does not, and the overlays were lost)
+    map.setStyle(targetStyle,{diff:false})
     map.once('style.load',()=>{
       setupLayers(map,darkRef.current,countryRef.current,()=>{
         mapReadyRef.current=true; setMapReady(true)
@@ -1400,7 +1642,7 @@ export default function MapPanel({
             setTimeout(()=>{try{map.setPaintProperty('forecast-img','raster-resampling','nearest')}catch(_){}},50)
           }catch(_){}
         }
-        try{ map.setPaintProperty('forecast-img','raster-opacity',COUNTRY_VIEWS[countryRef.current]?.available?0.85:0) }catch(_){}
+        try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
         applyBoundaryLayers(map, boundaryDataRef.current, showAdmin0Ref.current, showAdmin1Ref.current, darkRef.current)
       }, showStationsRef.current)
     })
@@ -1459,6 +1701,28 @@ export default function MapPanel({
     try{map.getSource('forecast-hits')?.setData(gridData)}catch(_){}
   },[gridData,mapReady])
 
+  // -- My farms: the satellite view with names while the panel is open or a farm is being drawn; the basemap the user
+  // had comes back when it closes. The forecast layer is off over it until turned back on (the farm map control).
+  const farmBasemapRef = useRef(null)   // the basemap before My farms opened, or null
+  useEffect(()=>{
+    if(farmMode){
+      setFarmForecast(false)
+      setBasemapId(prev=>{
+        if(farmBasemapRef.current==null) farmBasemapRef.current=prev
+        return prev==='satellite'||prev==='hybrid' ? prev : 'hybrid'
+      })
+    } else if(farmBasemapRef.current!=null){
+      const back=farmBasemapRef.current; farmBasemapRef.current=null
+      setBasemapId(back==='dark'||back==='light' ? (darkRef.current?'dark':'light') : back)
+    }
+  },[farmMode])
+  useEffect(()=>{
+    const map=mapRef.current
+    if(!map||!mapReady) return
+    try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
+    if(hideForecastRef.current) setTooltip(null)
+  },[farmMode, farmForecast, mapReady])   // eslint-disable-line react-hooks/exhaustive-deps
+
   // -- Country switch: recenter map + hide forecast raster when unavailable --
   useEffect(()=>{
     countryRef.current = country
@@ -1466,7 +1730,7 @@ export default function MapPanel({
     map.fitBounds(countryView.bounds,{padding:30,duration:800})
     setTooltip(null)
     if(!mapReadyRef.current) return
-    try{ map.setPaintProperty('forecast-img','raster-opacity',countryView.available?0.85:0) }catch(_){}
+    try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
     try{ map.getSource('monitored-farm-sites')?.setData(getSitesGeoJSON(country)) }catch(_){}
   },[country])
 
@@ -1509,7 +1773,19 @@ export default function MapPanel({
   }, [])
 
   const tipLines=tooltip?fmtTip(tooltip.props,activeLayer,opYear,activeSeason):null
+  // the hover box goes right of and below the cursor, or left of / above it near the map's right and bottom edges
+  const tipPlace=(t, el)=>{
+    const w=el?.clientWidth ?? 0, h=el?.clientHeight ?? 0
+    const x = t.x + 14 + 270 > w && t.x > w / 2 ? { right: Math.max(4, w - t.x + 14) } : { left: t.x + 14 }
+    const y = t.y + 14 + 130 > h && t.y > h / 2 ? { bottom: Math.max(4, h - t.y + 14) } : { top: t.y + 14 }
+    return { ...x, ...y }
+  }
   const brd='1px solid var(--border-primary)'
+  // one look for the map's controls: readable text and at least 34 px tall
+  const CTL={display:'flex',alignItems:'center',gap:6,minHeight:34,padding:'0 10px',borderRadius:8,fontSize:12.5,fontWeight:600,cursor:'pointer',
+             background:'var(--bg-surface)',border:brd,color:'var(--heading)',boxShadow:'0 1px 4px rgba(0,0,0,0.18)'}
+  const menuHead={fontSize:11,fontWeight:700,letterSpacing:'0.05em',textTransform:'uppercase',color:'var(--text-meta)',padding:'4px 2px 2px'}
+  const activeSites = country === 'ethiopia' ? MONITORED_SITES_ETHIOPIA : MONITORED_SITES_KENYA
 
   return (
     <div style={{position:'relative',display:'flex',flexDirection:'column',height:'100%',overflow:'visible',borderRadius:12,background:'var(--bg-surface)',border:brd}}>
@@ -1549,16 +1825,38 @@ export default function MapPanel({
 
       {/* Layer switcher */}
       <div style={{position:'absolute',inset:0,zIndex:20,pointerEvents:'none',borderRadius:12,overflow:'hidden'}}>
+        {drawArea && (
+          <div role="status" style={{position:'absolute',top:56,left:'50%',transform:'translateX(-50%)',pointerEvents:'none',background:'var(--bg-elevated)',
+                       border:'1px solid var(--info-border)',borderRadius:8,padding:'6px 12px',fontSize:12.5,color:'var(--accent-text)',fontWeight:600}}>
+            Click two opposite corners of the area
+          </div>
+        )}
+        {farmDraw && (
+          <div role="status" style={{position:'absolute',top:92,left:'50%',transform:'translateX(-50%)',pointerEvents:'auto',background:'var(--bg-elevated)',
+                       border:'1px solid var(--info-border)',borderRadius:8,padding:'6px 10px',fontSize:12.5,color:'var(--accent-text)',fontWeight:600,
+                       display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'center',gap:6,maxWidth:'calc(100% - 24px)',boxShadow:'0 4px 14px rgba(0,0,0,0.25)'}}>
+            <span style={{textAlign:'center'}}>
+              {farmPts < 3 ? 'Zoom in and click the corners of your farm' : 'Click the first corner or double-click to finish'}
+              {farmPts > 0 ? ` (${farmPts} corner${farmPts === 1 ? '' : 's'})` : ''}
+            </span>
+            <button type="button" onClick={finishFarm} disabled={farmPts < 3}
+              style={{padding:'3px 10px',borderRadius:6,border:0,background:farmPts < 3 ? 'var(--bg-surface)' : 'var(--btn-primary)',color:farmPts < 3 ? 'var(--text-muted)' : '#fff',fontWeight:600,cursor:farmPts < 3 ? 'default' : 'pointer'}}>Finish</button>
+            <button type="button" onClick={undoFarm} disabled={!farmPts}
+              style={{padding:'3px 10px',borderRadius:6,border:'1px solid var(--border-primary)',background:'var(--bg-surface)',color:'var(--heading)',cursor:farmPts ? 'pointer' : 'default'}}>Undo</button>
+            <button type="button" onClick={() => onFarmDrawCancel && onFarmDrawCancel()}
+              style={{padding:'3px 10px',borderRadius:6,border:'1px solid var(--border-primary)',background:'var(--bg-surface)',color:'var(--heading)',cursor:'pointer'}}>Cancel</button>
+          </div>
+        )}
 
         {!countryView.available && (
           <div style={{position:'absolute',top:14,left:'50%',transform:'translateX(-50%)',pointerEvents:'none',
                        display:'flex',flexDirection:'column',alignItems:'center',gap:4,textAlign:'center',
                        background:'var(--bg-elevated)',border:brd,borderRadius:10,padding:'10px 18px',
                        backdropFilter:'blur(6px)',maxWidth:260}}>
-            <span style={{fontSize:10,fontWeight:700,letterSpacing:'0.08em',textTransform:'uppercase',color:'var(--accent-blue)'}}>
+            <span style={{fontSize:12,fontWeight:700,letterSpacing:'0.06em',textTransform:'uppercase',color:'var(--accent-blue)'}}>
               {countryView.label} forecasts coming soon
             </span>
-            <span style={{fontSize:9,color:'var(--text-secondary)',lineHeight:1.5}}>
+            <span style={{fontSize:13,color:'var(--text-secondary)',lineHeight:1.5}}>
               The onset / cessation / season-length pipeline for {countryView.label} is still being processed.
               Map shown for reference only.
             </span>
@@ -1567,225 +1865,47 @@ export default function MapPanel({
 
         {/* Layer picker & Seasonal Area toggle -- top-left */}
         {countryView.available && (
-        <div style={{position:'absolute',top:8,left:8,pointerEvents:'auto',display:'flex',alignItems:'center',gap:6,flexWrap:'wrap',zIndex:30}}>
+        <div className="map-ctl-row" style={{position:'absolute',top:8,left:8,right:44,pointerEvents:'none',display:'flex',alignItems:'flex-start',gap:6,flexWrap:'wrap',zIndex:30}}>
 
         <div style={{position:'relative'}}>
-          <button onClick={()=>setShowLayers(v=>!v)}
-            style={{display:'flex',alignItems:'center',gap:6,padding:'5px 10px',borderRadius:8,fontSize:10,cursor:'pointer',backdropFilter:'blur(4px)',background:'var(--bg-elevated)',border:brd,color:'var(--text-secondary)'}}>
-            <span style={{fontSize:9,fontWeight:700,color:'var(--text-muted)'}}>LAYERS</span>
-            <span style={{fontSize:9,maxWidth:110,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:'var(--accent-blue)'}}>{layerCfg.label}</span>
-            <span style={{fontSize:8,color:'var(--text-faint)'}}>v</span>
+          <button type="button" onClick={()=>setShowLayers(v=>!v)} aria-expanded={showLayers} title="Choose the map layer"
+            style={{...CTL,maxWidth:'min(240px, 55vw)'}}>
+            <Layers size={14} aria-hidden="true" style={{flexShrink:0,color:'var(--accent-text)'}}/>
+            <span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{layerCfg.label}</span>
+            <ChevronDown size={13} aria-hidden="true" style={{flexShrink:0}}/>
           </button>
         {showLayers && (
-          activeTab === 'medium' ? (
-            <div style={{marginTop:4,borderRadius:8,boxShadow:'0 8px 24px rgba(0,0,0,0.35)',
-                         background:'var(--bg-elevated)',border:brd,padding:'10px',minWidth:200,display:'grid',gap:4}}>
-              {MRF_LAYERS.filter(l=>l.variable==='mrf').map(l=>{
-                const active=l.id===activeLayer
-                return (
-                  <button key={l.id} onClick={()=>handleLayerChange(l.id)}
-                    style={{padding:'6px 8px',borderRadius:5,fontSize:11,cursor:'pointer',textAlign:'left',
-                            border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
-                            background:active?'var(--accent-blue)':'var(--bg-surface)',
-                            color:active?'#fff':'var(--text-secondary)',fontWeight:active?700:400}}>
-                    {l.label}
-                  </button>
-                )
-              })}
-              <div style={{fontSize:8,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.08em',color:'var(--accent-blue)',margin:'6px 0 2px'}}>
-                With this forecast
-              </div>
-              {seasonGrid()}
-            </div>
-          ) : activeTab === 'probabilistic' ? (
-            <div style={{marginTop:4,borderRadius:8,boxShadow:'0 8px 24px rgba(0,0,0,0.35)',
-                         background:'var(--bg-elevated)',border:brd,padding:'10px',minWidth:280}}>
-              <div style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr 1fr',gap:4,marginBottom:4}}>
-                <div/>
-                {['BN','NN','AN'].map(g=>(
-                  <div key={g} style={{fontSize:8,fontWeight:700,textTransform:'uppercase',
-                                       letterSpacing:'0.08em',color:'var(--accent-blue)',
-                                       textAlign:'center',padding:'2px 0'}}>{g}</div>
-                ))}
-              </div>
-              {[
-                {row:'Onset',      ids:['p_onset_bn','p_onset_nn','p_onset_an']},
-                {row:'Cessation',  ids:['p_cess_bn', 'p_cess_nn', 'p_cess_an']},
-                {row:'Season Len', ids:['p_lgp_bn',  'p_lgp_nn',  'p_lgp_an']},
-              ].map(({row,ids})=>(
-                <div key={row} style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr 1fr',gap:4,marginBottom:4}}>
-                  <div style={{fontSize:9,color:'var(--text-muted)',display:'flex',alignItems:'center',
-                               paddingLeft:2,fontWeight:600}}>{row}</div>
-                  {ids.map(id=>{
-                    const l=PROB_LAYERS.find(x=>x.id===id)
-                    if(!l) return <div key={id}/>
-                    const active=l.id===activeLayer
-                    return (
-                      <button key={id} onClick={()=>handleLayerChange(id)}
-                        style={{padding:'5px 4px',borderRadius:5,fontSize:9,cursor:'pointer',
-                                textAlign:'center',border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
-                                background:active?'var(--accent-blue)':'var(--bg-surface)',
-                                color:active?'#fff':'var(--text-secondary)',fontWeight:active?700:400}}>
-                        {l.group}
-                      </button>
-                    )
-                  })}
+          <div role="group" aria-label="Map layers" style={PICK_PANEL}>
+            {activeTab === 'medium' ? (
+              <>
+                <div style={{display:'grid', gap:5}}>
+                  {MRF_LAYERS.filter(l => l.variable === 'mrf').map(l => pickBtn(l, {textAlign:'left', padding:'7px 10px'}, l.label))}
                 </div>
-              ))}
-              {(()=>{
-                const l=PROB_LAYERS.find(x=>x.id==='p_failure')
-                const active=activeLayer==='p_failure'
-                return l?<button onClick={()=>handleLayerChange('p_failure')}
-                  style={{width:'100%',marginTop:4,padding:'5px 8px',borderRadius:5,fontSize:9,
-                          cursor:'pointer',textAlign:'center',
-                          border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
-                          background:active?'var(--accent-blue)':'var(--bg-surface)',
-                          color:active?'#fff':'var(--text-secondary)',fontWeight:active?700:400}}>
-                  P(Season Failure)</button>:null
-              })()}
-            </div>
-          ) : activeTab !== 'historical' && activeTab !== 'validation' ? (
-            <div style={{marginTop:4,borderRadius:8,boxShadow:'0 8px 24px rgba(0,0,0,0.35)',
-                         background:'var(--bg-elevated)',border:brd,padding:'10px',minWidth:280}}>
-              {seasonGrid()}
-
-              {/* Probabilistic Tercile Section */}
-              {!joinedRun && (
-              <div style={{marginTop:8, paddingTop:8, borderTop:'1px solid var(--border-subtle)'}}>
-                <div style={{fontSize:8, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.08em', color:'#10b981', marginBottom:5, display:'flex', alignItems:'center', justifyContent:'space-between'}}>
-                  <span style={{display:'flex', alignItems:'center', gap:4}}>
-                    <CloudRain size={12} aria-hidden="true"/>
-                    <span>Seasonal Tercile Forecast</span>
-                  </span>
-                </div>
-                <div style={{display:'grid', gridTemplateColumns:'1fr', gap:4}}>
-                  <button
-                    onClick={()=>handleLayerChange('tercile_rainfall')}
-                    title="Rainfall Probabilistic Tercile Forecast (Above/Normal/Below)"
-                    style={{
-                      padding:'7px 8px', borderRadius:5, fontSize:9, cursor:'pointer', textAlign:'center',
-                      border:'1px solid '+(activeLayer==='tercile_rainfall'?'#10b981':'var(--border-primary)'),
-                      background:activeLayer==='tercile_rainfall'?'#10b981':'var(--bg-surface)',
-                      color:activeLayer==='tercile_rainfall'?'#fff':'var(--text-secondary)',
-                      fontWeight:activeLayer==='tercile_rainfall'?700:500
-                    }}
-                  >
-                    <span style={{display:'inline-flex',alignItems:'center',gap:5}}><CloudRain size={12} aria-hidden="true"/>Rainfall Terciles</span>
-                  </button>
-                </div>
-              </div>
-              )}
-            </div>
-          ) : activeTab === 'multimodel' ? (
-            /* Multi-model: 3x3 grid -- Equal/HR-Wt/RPSS-Wt x Onset/Cess/Season */
-            <div style={{marginTop:4,borderRadius:8,boxShadow:'0 8px 24px rgba(0,0,0,0.35)',
-                         background:'var(--bg-elevated)',border:brd,padding:'10px',minWidth:290}}>
-              <div style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr 1fr',gap:4,marginBottom:4}}>
-                <div/>
-                {['Equal','HR-Wt','RPSS-Wt'].map(g=>(
-                  <div key={g} style={{fontSize:8,fontWeight:700,textTransform:'uppercase',
-                                       letterSpacing:'0.08em',color:'var(--accent-blue)',
-                                       textAlign:'center',padding:'2px 0'}}>{g}</div>
-                ))}
-              </div>
-              {[
-                {row:'Onset',      ids:['onset_med','onset_hr_w','onset_rpss_w']},
-                {row:'Cessation',  ids:['cess_med', 'cess_hr_w', 'cess_rpss_w']},
-                {row:'Season Len', ids:['lgp_med',  'lgp_hr_w',  'lgp_rpss_w']},
-              ].map(({row,ids})=>(
-                <div key={row} style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr 1fr',gap:4,marginBottom:4}}>
-                  <div style={{fontSize:9,color:'var(--text-muted)',display:'flex',alignItems:'center',
-                               paddingLeft:2,fontWeight:600}}>{row}</div>
-                  {ids.map(id=>{
-                    const l=MULTI_LAYERS.find(x=>x.id===id)
-                    if(!l) return <div key={id}/>
-                    const active=l.id===activeLayer
-                    return (
-                      <button key={id} onClick={()=>handleLayerChange(id)}
-                        style={{padding:'5px 4px',borderRadius:5,fontSize:9,cursor:'pointer',
-                                textAlign:'center',border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
-                                background:active?'var(--accent-blue)':'var(--bg-surface)',
-                                color:active?'#fff':'var(--text-secondary)',fontWeight:active?700:400}}>
-                        {l.group}
-                      </button>
-                    )
-                  })}
-                </div>
-              ))}
-            </div>
-          ) : activeTab === 'validation' ? (
-            <div style={{marginTop:4,borderRadius:8,boxShadow:'0 8px 24px rgba(0,0,0,0.35)',
-                         background:'var(--bg-elevated)',border:brd,padding:'10px',minWidth:280}}>
-              <div style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr 1fr',gap:4,marginBottom:4}}>
-                <div/>
-                {['RPSS','HR','Alpha'].map(g=>(
-                  <div key={g} style={{fontSize:8,fontWeight:700,textTransform:'uppercase',
-                                       letterSpacing:'0.08em',color:'var(--accent-blue)',
-                                       textAlign:'center',padding:'2px 0'}}>{g}</div>
-                ))}
-              </div>
-              {[
-                {row:'Onset',      ids:['v_rpss_onset','v_hr_onset','v_alpha_onset']},
-                {row:'Cessation',  ids:['v_rpss_cess', 'v_hr_cess', 'v_alpha_cess']},
-                {row:'Season Len', ids:['v_rpss_lgp',  'v_hr_lgp',  'v_alpha_lgp']},
-              ].map(({row,ids})=>(
-                <div key={row} style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr 1fr',gap:4,marginBottom:4}}>
-                  <div style={{fontSize:9,color:'var(--text-muted)',display:'flex',alignItems:'center',
-                               paddingLeft:2,fontWeight:600}}>{row}</div>
-                  {ids.map(id=>{
-                    const l=VAL_LAYERS.find(x=>x.id===id)
-                    if(!l) return <div key={id}/>
-                    const active=l.id===activeLayer
-                    return (
-                      <button key={id} onClick={()=>handleLayerChange(id)}
-                        style={{padding:'5px 4px',borderRadius:5,fontSize:9,cursor:'pointer',
-                                textAlign:'center',border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
-                                background:active?'var(--accent-blue)':'var(--bg-surface)',
-                                color:active?'#fff':'var(--text-secondary)',fontWeight:active?700:400}}>
-                        {l.group}
-                      </button>
-                    )
-                  })}
-                </div>
-              ))}
-            </div>
-          ) : activeTab === 'historical' ? (
-            <div style={{marginTop:4,borderRadius:8,boxShadow:'0 8px 24px rgba(0,0,0,0.35)',
-                         background:'var(--bg-elevated)',border:brd,padding:'10px',minWidth:310}}>
-              <div style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr 1fr 1fr',gap:4,marginBottom:4}}>
-                <div/>
-                {['Median','Spread','Bias','Det.'].map(g=>(
-                  <div key={g} style={{fontSize:8,fontWeight:700,textTransform:'uppercase',
-                                       letterSpacing:'0.08em',color:'var(--accent-blue)',
-                                       textAlign:'center',padding:'2px 0'}}>{g}</div>
-                ))}
-              </div>
-              {[
-                {row:'Onset',      ids:['h_onset_p50','h_onset_spr','h_onset_bias','h_onset_det']},
-                {row:'Cessation',  ids:['h_cess_p50', 'h_cess_spr', 'h_cess_bias', 'h_cess_det']},
-                {row:'Season Len', ids:['h_lgp_p50',  'h_lgp_spr',  'h_lgp_bias',  'h_lgp_det']},
-              ].map(({row,ids})=>(
-                <div key={row} style={{display:'grid',gridTemplateColumns:'90px 1fr 1fr 1fr 1fr',gap:4,marginBottom:4}}>
-                  <div style={{fontSize:9,color:'var(--text-muted)',display:'flex',alignItems:'center',
-                               paddingLeft:2,fontWeight:600}}>{row}</div>
-                  {ids.map(id=>{
-                    const l=HIST_LAYERS.find(x=>x.id===id)
-                    if(!l) return <div key={id}/>
-                    const active=l.id===activeLayer
-                    return (
-                      <button key={id} onClick={()=>handleLayerChange(id)}
-                        style={{padding:'5px 4px',borderRadius:5,fontSize:9,cursor:'pointer',
-                                textAlign:'center',border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
-                                background:active?'var(--accent-blue)':'var(--bg-surface)',
-                                color:active?'#fff':'var(--text-secondary)',fontWeight:active?700:400}}>
-                        {l.group}
-                      </button>
-                    )
-                  })}
-                </div>
-              ))}
-            </div>
-          ) : null
+                <div style={{...PICK_HEAD, textAlign:'left', margin:'10px 0 4px'}}>With this forecast</div>
+                {seasonGrid()}
+              </>
+            ) : activeTab === 'probabilistic' ? (
+              <>
+                {layerGrid(['BN', 'NN', 'AN'], [['p_onset_bn', 'p_onset_nn', 'p_onset_an'], ['p_cess_bn', 'p_cess_nn', 'p_cess_an'], ['p_lgp_bn', 'p_lgp_nn', 'p_lgp_an']], PROB_LAYERS)}
+                {(l => l ? <div style={{marginTop:6}}>{pickBtn(l, {width:'100%'}, l.label)}</div> : null)(PROB_LAYERS.find(x => x.id === 'p_failure'))}
+              </>
+            ) : activeTab === 'validation' ? (
+              layerGrid(['RPSS', 'HR', 'Alpha'], [['v_rpss_onset', 'v_hr_onset', 'v_alpha_onset'], ['v_rpss_cess', 'v_hr_cess', 'v_alpha_cess'], ['v_rpss_lgp', 'v_hr_lgp', 'v_alpha_lgp']], VAL_LAYERS)
+            ) : activeTab === 'historical' ? (
+              layerGrid(['Median', 'Spread', 'Bias', 'Det.'], [['h_onset_p50', 'h_onset_spr', 'h_onset_bias', 'h_onset_det'], ['h_cess_p50', 'h_cess_spr', 'h_cess_bias', 'h_cess_det'], ['h_lgp_p50', 'h_lgp_spr', 'h_lgp_bias', 'h_lgp_det']], HIST_LAYERS)
+            ) : (
+              <>
+                {seasonGrid()}
+                {!joinedRun && (
+                  <div style={{marginTop:10, paddingTop:10, borderTop:'1px solid var(--border-subtle)'}}>
+                    <div style={{...PICK_HEAD, textAlign:'left', marginBottom:5}}>Seasonal tercile forecast</div>
+                    {pickBtn({ id: 'tercile_rainfall', label: 'Rainfall Probabilistic Tercile Forecast (Above/Normal/Below)' }, {width:'100%'},
+                             <span style={{display:'inline-flex', alignItems:'center', gap:6}}><CloudRain size={14} aria-hidden="true"/>Rainfall terciles</span>)}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         )}
         </div>
 
@@ -1846,190 +1966,118 @@ export default function MapPanel({
             </button>
           )
         )}
+          {/* top-right: go to a station, and the Map menu */}
+          <div style={{marginLeft:'auto',display:'flex',alignItems:'flex-start',gap:6,minWidth:0}}>
+            <label htmlFor="map-station" className="sr-only">Go to a station</label>
+            <select id="map-station"
+              value={activeSites.some(s=>s.site_name===selectedSite?.site_name) ? selectedSite.site_name : ''}
+              onChange={(e) => {
+                const site = activeSites.find(s => s.site_name === e.target.value)
+                if (site) {
+                  setShowStations(true)
+                  setSelectedSite({ site_name: site.site_name, lat: site.lat, lon: site.lon })
+                  mapRef.current?.flyTo({ center: [site.lon, site.lat], zoom: 7.5, duration: 800 })
+                }
+              }}
+              style={{...CTL,padding:'0 8px',maxWidth:'min(190px, 40vw)',fontWeight:500,textOverflow:'ellipsis'}}>
+              <option value="">Go to a station ({activeSites.length})</option>
+              {activeSites.map(s => (
+                <option key={s.site_name} value={s.site_name}>
+                  {s.site_name.replace(' Farm', '').replace(' Station', '').replace(' Agricultural Research Center', ' ARC')} ({s.county})
+                </option>
+              ))}
+            </select>
+            <div ref={mapMenuRef} style={{position:'relative'}}>
+              <button type="button" onClick={()=>setShowBasemaps(v=>!v)} aria-expanded={showBasemaps} style={CTL}
+                      title="Basemap, country border, counties and stations">
+                <MapIcon size={14} aria-hidden="true" style={{color:'var(--accent-text)'}}/> Map <ChevronDown size={13} aria-hidden="true"/>
+              </button>
+              {showBasemaps && (
+                <div style={{position:'absolute',top:'calc(100% + 6px)',right:0,width:230,maxWidth:'calc(100vw - 24px)',zIndex:40,
+                             background:'var(--bg-surface)',border:brd,borderRadius:10,boxShadow:'0 12px 32px rgba(0,0,0,0.3)',
+                             padding:10,display:'flex',flexDirection:'column',gap:6}}>
+                  <div style={menuHead}>Basemap</div>
+                  <div role="radiogroup" aria-label="Basemap" style={{display:'grid',gridTemplateColumns:'repeat(2, minmax(0, 1fr))',gap:4}}>
+                    {Object.entries(BASEMAPS).map(([id,{label}])=>{
+                      const active=id===basemapId
+                      return (
+                        <button key={id} type="button" role="radio" aria-checked={active} onClick={()=>setBasemapId(id)}
+                          style={{minHeight:32,padding:'0 8px',borderRadius:6,fontSize:12.5,cursor:'pointer',textAlign:'left',
+                                  border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
+                                  background:active?'var(--accent-blue)':'var(--bg-surface)',color:active?'#fff':'var(--text-primary)',fontWeight:active?700:500}}>
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div style={menuHead}>Show on the map</div>
+                  {[[country === 'ethiopia' ? 'Country border' : 'Kenya border', showAdmin0, setShowAdmin0],
+                    [country === 'ethiopia' ? 'Regions' : 'Counties', showAdmin1, setShowAdmin1],
+                    ['Stations and farms', showStations, setShowStations],
+                    ...(country === 'ethiopia' ? [['Site audit button', showAuditAgreement, setShowAuditAgreement]] : [])].map(([label, on, set]) => (
+                    <label key={label} style={{display:'flex',alignItems:'center',gap:8,fontSize:13,minHeight:30,cursor:'pointer',color:'var(--text-primary)'}}>
+                      <input type="checkbox" checked={on} onChange={()=>set(v=>!v)} style={{width:16,height:16,accentColor:'var(--accent-blue)'}}/>
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* the selected place, on its own line under the controls */}
+          {selectedSite && (
+            <div style={{flexBasis:'100%',pointerEvents:'none',display:'flex'}}>
+              <div style={{pointerEvents:'auto',display:'flex',alignItems:'center',gap:6,padding:'4px 10px',borderRadius:8,fontSize:12,
+                           background:'var(--bg-surface)',border:brd,boxShadow:'0 1px 4px rgba(0,0,0,0.18)',maxWidth:'100%',minWidth:0}}>
+                <span aria-hidden="true" style={{width:8,height:8,borderRadius:'50%',background:'#ef4444',flexShrink:0}}/>
+                <span style={{color:'var(--heading)',fontWeight:600,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{selectedSite.site_name}</span>
+                <span style={{color:'var(--text-meta)',whiteSpace:'nowrap'}}>
+                  {Number(selectedSite.lat).toFixed(2)}&deg;, {Number(selectedSite.lon).toFixed(2)}&deg;
+                </span>
+              </div>
+            </div>
+          )}
         </div>
         )}
 
-        {/* Farm Quick Selector & Station Map Toggle -- top-right (next to MapLibre nav controls) */}
-        {countryView.available && (() => {
-          const activeSites = country === 'ethiopia' ? MONITORED_SITES_ETHIOPIA : MONITORED_SITES_KENYA
-          return (
-            <div style={{position:'absolute',top:8,right:44,pointerEvents:'auto',display:'flex',alignItems:'center',gap:4,maxWidth:'min(250px, 60vw)'}}>
-              <button
-                type="button"
-                onClick={() => setShowStations(v => !v)}
-                title={showStations ? "Turn OFF station markers on map" : "Turn ON station markers on map"}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 3, padding: '5px 7px', borderRadius: 8, fontSize: 9, cursor: 'pointer',
-                  backdropFilter: 'blur(4px)',
-                  background: showStations ? (darkMode ? 'rgba(16,185,129,0.25)' : '#d1fae5') : 'var(--bg-elevated)',
-                  border: '1px solid ' + (showStations ? '#10b981' : 'var(--border-primary)'),
-                  color: showStations ? (darkMode ? '#34d399' : '#047857') : 'var(--text-muted)',
-                  fontWeight: 700, flexShrink: 0
-                }}
-              >
-                <MapPin size={11} aria-hidden="true"/>
-                <span>{showStations ? 'ON' : 'OFF'}</span>
-              </button>
-              <select
-                value={activeSites.some(s=>s.site_name===selectedSite?.site_name) ? selectedSite.site_name : ''}
-                onChange={(e) => {
-                  const site = activeSites.find(s => s.site_name === e.target.value)
-                  if (site) {
-                    setShowStations(true)
-                    setSelectedSite({ site_name: site.site_name, lat: site.lat, lon: site.lon })
-                    mapRef.current?.flyTo({ center: [site.lon, site.lat], zoom: 7.5, duration: 800 })
-                  }
-                }}
-                style={{padding:'5px 8px',borderRadius:8,fontSize:9,cursor:'pointer',
-                        backdropFilter:'blur(4px)',background:'var(--bg-elevated)',border:brd,
-                        color:'var(--text-secondary)',fontWeight:600,outline:'none',width:'100%',textOverflow:'ellipsis'}}>
-                <option value="">🎯 Stations ({activeSites.length})...</option>
-                {activeSites.map(s => (
-                  <option key={s.site_name} value={s.site_name}>
-                    {s.site_name.replace(' Farm', '').replace(' Station', '').replace(' Agricultural Research Center', ' ARC')} ({s.county})
-                  </option>
-                ))}
-              </select>
+        {/* My farms: basemap for the farm and the forecast layer on or off -- bottom-left, above the scale */}
+        {farmMode && (
+          <div role="group" aria-label="Farm map" style={{position:'absolute',bottom:44,left:8,pointerEvents:'auto',background:'var(--bg-surface)',
+                       border:brd,borderRadius:10,boxShadow:'0 4px 14px rgba(0,0,0,0.25)',padding:'6px 8px',display:'flex',flexDirection:'column',gap:5,
+                       maxWidth:'calc(100% - 16px)'}}>
+            <div role="radiogroup" aria-label="Farm basemap" style={{display:'flex',flexWrap:'wrap',gap:4}}>
+              {[['hybrid','Satellite + names'],['satellite','Satellite'],['topo','Topographic'],['osm','Streets']].map(([id,label])=>{
+                const active=id===basemapId
+                return (
+                  <button key={id} type="button" role="radio" aria-checked={active} onClick={()=>setBasemapId(id)}
+                    style={{minHeight:28,padding:'0 8px',borderRadius:6,fontSize:12,cursor:'pointer',
+                            border:'1px solid '+(active?'var(--accent-blue)':'var(--border-primary)'),
+                            background:active?'var(--accent-blue)':'var(--bg-surface)',color:active?'#fff':'var(--text-primary)',fontWeight:active?700:500}}>
+                    {label}
+                  </button>
+                )
+              })}
             </div>
-          )
-        })()}
-
-        {/* Selected Site Indicator Badge -- top-left underneath layer dropdown */}
-        {selectedSite && countryView.available && (
-          <div style={{position:'absolute',top:38,left:8,pointerEvents:'auto',
-                       display:'flex',alignItems:'center',gap:4,padding:'3px 7px',
-                       borderRadius:6,fontSize:8,background:'var(--bg-elevated)',
-                       border:brd,backdropFilter:'blur(4px)',boxShadow:'0 2px 8px rgba(0,0,0,0.2)',
-                       maxWidth:'calc(100% - 16px)',flexWrap:'wrap'}}>
-            <span style={{width:6,height:6,borderRadius:'50%',background:'#ef4444',flexShrink:0}}/>
-            <span style={{color:'var(--text-muted)',fontWeight:700}}>ACTIVE:</span>
-            <span style={{color:'var(--text-primary)',fontWeight:600,maxWidth:120,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-              {selectedSite.site_name}
-            </span>
-            <span style={{color:'var(--text-faint)',fontSize:8}}>
-              ({Number(selectedSite.lat).toFixed(2)}°, {Number(selectedSite.lon).toFixed(2)}°)
-            </span>
-            {onOpenBulletin && (
-              <button
-                type="button"
-                onClick={onOpenBulletin}
-                title="Generate PDF/PNG Bulletin for this point"
-                style={{
-                  marginLeft: 2,
-                  padding: '3px 8px',
-                  borderRadius: 6,
-                  fontSize: 11,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border-primary)',
-                  color: 'var(--heading)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <FileDown size={12} aria-hidden="true"/>
-                <span>Download bulletin</span>
-              </button>
+            {countryView.available && (
+              <label style={{display:'flex',alignItems:'center',gap:6,fontSize:12.5,cursor:'pointer',color:'var(--text-primary)'}}>
+                <input type="checkbox" checked={farmForecast} onChange={()=>setFarmForecast(v=>!v)} style={{width:15,height:15,accentColor:'var(--accent-blue)'}}/>
+                Show the forecast layer
+              </label>
             )}
           </div>
         )}
 
         {/* Colour legend -- bottom-right */}
-        {countryView.available && (
+        {countryView.available && !(farmMode && !farmForecast) && (
         <div style={{position:'absolute',bottom:8,right:8,pointerEvents:'auto'}}>
           <Legend scale={effectiveScale} scaleId={activeLayer} season={activeSeason} opYear={opYear}/>
         </div>
         )}
 
-        {/* Bottom controls: Basemap & Boundary toggles */}
-        <div style={{position:'absolute',bottom:8,left:8,pointerEvents:'auto',display:'flex',alignItems:'center',flexWrap:'wrap',gap:4,maxWidth:'calc(100% - 145px)',zIndex:10}}>
-          {/* Basemap picker */}
-          <div style={{position:'relative'}}>
-            <button onClick={()=>setShowBasemaps(v=>!v)}
-              style={{display:'flex',alignItems:'center',gap:4,padding:'4px 8px',borderRadius:8,fontSize:9,cursor:'pointer',backdropFilter:'blur(4px)',background:'var(--bg-elevated)',border:brd,color:'var(--text-secondary)'}}>
-              <span style={{fontSize:8,fontWeight:700,color:'var(--text-muted)'}}>MAP</span>
-              <span style={{fontSize:8,color:'var(--accent-blue)'}}>{BASEMAPS[basemapId].label}</span>
-              <span style={{fontSize:8,color:'var(--text-faint)'}}>v</span>
-            </button>
-            {showBasemaps && (
-              <div style={{position:'absolute',bottom:'100%',left:0,marginBottom:4,borderRadius:8,
-                           boxShadow:'0 8px 24px rgba(0,0,0,0.35)',background:'var(--bg-elevated)',
-                           border:brd,padding:6,minWidth:130,zIndex:30}}>
-                {Object.entries(BASEMAPS).map(([id,{label}])=>{
-                  const active=id===basemapId
-                  return (
-                    <button key={id} onClick={()=>{setBasemapId(id);setShowBasemaps(false)}}
-                      style={{display:'block',width:'100%',padding:'5px 7px',borderRadius:5,fontSize:9,
-                              cursor:'pointer',textAlign:'left',marginBottom:2,
-                              border:'1px solid '+(active?'var(--accent-blue)':'transparent'),
-                              background:active?'var(--accent-blue)':'transparent',
-                              color:active?'#fff':'var(--text-secondary)',fontWeight:active?700:400}}>
-                      {label}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Boundary toggles */}
-          <button onClick={()=>setShowAdmin0(v=>!v)}
-            title="Toggle Kenya National Border"
-            style={{display:'flex',alignItems:'center',gap:4,padding:'4px 7px',borderRadius:8,fontSize:8,cursor:'pointer',
-                    backdropFilter:'blur(4px)',
-                    background: showAdmin0 ? (darkMode ? 'rgba(56,189,248,0.2)' : '#e0f2fe') : 'var(--bg-elevated)',
-                    border: '1px solid ' + (showAdmin0 ? 'var(--accent-blue)' : 'var(--border-primary)'),
-                    color: showAdmin0 ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                    fontWeight: showAdmin0 ? 700 : 500}}>
-            <span style={{width:5,height:5,borderRadius:'50%',background:showAdmin0?'var(--accent-blue)':'var(--text-faint)'}}/>
-            BORDER: {showAdmin0 ? 'ON' : 'OFF'}
-          </button>
-          <button onClick={()=>setShowAdmin1(v=>!v)}
-            title="Toggle County / District Boundaries"
-            style={{display:'flex',alignItems:'center',gap:4,padding:'4px 7px',borderRadius:8,fontSize:8,cursor:'pointer',
-                    backdropFilter:'blur(4px)',
-                    background: showAdmin1 ? (darkMode ? 'rgba(16,185,129,0.2)' : '#d1fae5') : 'var(--bg-elevated)',
-                    border: '1px solid ' + (showAdmin1 ? '#10b981' : 'var(--border-primary)'),
-                    color: showAdmin1 ? (darkMode ? '#34d399' : '#059669') : 'var(--text-secondary)',
-                    fontWeight: showAdmin1 ? 700 : 500}}>
-            <span style={{width:5,height:5,borderRadius:'50%',background:showAdmin1?'#10b981':'var(--text-faint)'}}/>
-            COUNTIES: {showAdmin1 ? 'ON' : 'OFF'}
-          </button>
-
-          {/* Station markers toggle */}
-          <button onClick={()=>setShowStations(v=>!v)}
-            title="Toggle Monitored Farm & Climatological Stations on Map"
-            style={{display:'flex',alignItems:'center',gap:4,padding:'4px 7px',borderRadius:8,fontSize:8,cursor:'pointer',
-                    backdropFilter:'blur(4px)',
-                    background: showStations ? (darkMode ? 'rgba(16,185,129,0.2)' : '#d1fae5') : 'var(--bg-elevated)',
-                    border: '1px solid ' + (showStations ? '#10b981' : 'var(--border-primary)'),
-                    color: showStations ? (darkMode ? '#34d399' : '#059669') : 'var(--text-secondary)',
-                    fontWeight: showStations ? 700 : 500}}>
-            <span style={{width:5,height:5,borderRadius:'50%',background:showStations?'#10b981':'var(--text-faint)'}}/>
-            STATIONS: {showStations ? 'ON' : 'OFF'}
-          </button>
-
-          {/* Site Audit Agreement toggle (Ethiopia) */}
-          {country === 'ethiopia' && (
-            <button onClick={()=>setShowAuditAgreement(v=>!v)}
-              title="Toggle 20-Site Audited Agreement option in toolbar"
-              style={{display:'flex',alignItems:'center',gap:4,padding:'4px 7px',borderRadius:8,fontSize:8,cursor:'pointer',
-                      backdropFilter:'blur(4px)',
-                      background: showAuditAgreement ? (darkMode ? 'rgba(59,130,246,0.2)' : '#dbeafe') : 'var(--bg-elevated)',
-                      border: '1px solid ' + (showAuditAgreement ? 'var(--accent-blue)' : 'var(--border-primary)'),
-                      color: showAuditAgreement ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                      fontWeight: showAuditAgreement ? 700 : 500}}>
-              <span style={{width:5,height:5,borderRadius:'50%',background:showAuditAgreement?'var(--accent-blue)':'var(--text-faint)'}}/>
-              SITE AUDIT: {showAuditAgreement ? 'ON' : 'OFF'}
-            </button>
-          )}
-        </div>
-
         {/* Hover tooltip -- follows cursor over monitored farm sites and forecast grid */}
         {tooltip && (
-          <div style={{position:'absolute',left:tooltip.x+14,top:tooltip.y+14,
+          <div style={{position:'absolute',...tipPlace(tooltip, mapContainer.current),
                        background:'var(--bg-elevated)',border:brd,borderRadius:8,
                        padding:'8px 12px',maxWidth:260,boxShadow:'0 8px 24px rgba(0,0,0,0.4)',
                        zIndex:30}}>
