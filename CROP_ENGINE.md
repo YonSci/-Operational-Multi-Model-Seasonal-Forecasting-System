@@ -389,14 +389,21 @@ fertility.json`):
 - **Kiboko's own field** (the 2013 irrigated trial, water not limiting): medium maize yields the trial's 0.22, 0.51
   and 0.80 of its 160 kg N/ha yield at stress levels **71, 51 and 24 %** (0, 40, 80 kg N/ha).
 - **Regional** (early maize, observed Short Rains 1993–2016 at Kiboko and Kapiti, FAO onset; the trials' 0.62 of the
-  fertilised yield, DSSAT's target): **74 %**. Up to about 50 % the level hardly lowers these rain-fed yields (0.98–1.0
-  of unstressed): AquaCrop readjusts the stress each day from the biomass so far, so a season already short of water
-  is not penalised twice; above 60 % it bites (70 %: 0.79, 80 %: 0.36).
-- The two agree: an unfertilised dryland maize field is at about 70–75 % in AquaCrop's terms.
+  fertilised yield, DSSAT's target): **63 %** on CHIRPS v3 (refit 5 Dec 2026, 17 seasons whose unstressed crop yields
+  at least 0.5 t/ha). The level lowers these rain-fed yields gradually (10 %: 0.98 of unstressed, 30 %: 0.87, 50 %:
+  0.76, 70 %: 0.51, 80 %: 0.30).
+- **First fit, on CHIRPS v2** (13 Nov 2026, 27 seasons): **74 %**. Up to about 50 % the level hardly lowered the yields
+  (0.98–1.0): AquaCrop readjusts the stress each day from the biomass so far, so a season already short of water is not
+  penalised twice; above 60 % it bit (70 %: 0.79, 80 %: 0.36). The same fit on v2 with the 5 Dec engine gives 73 %
+  (24 seasons), so the change to 63 % is the rainfall record's, not the engine's: at 74 % the v3 seasons yield 0.42 of
+  unstressed, not the trials' 0.62. Seventeen seasons make the median a coarse one.
+- Kiboko's field (an irrigated trial: no rain enters) is unchanged by the record. An unfertilised dryland maize field
+  is at about 63–71 % in AquaCrop's terms.
 
-The scenario **No fertiliser** grows maize and sorghum at 74 % (sorghum takes maize's level: no sorghum nitrogen
-trial) and the bean at none (it fixes its nitrogen). 1 Oct 2026 run, early maize, median, from the stored outlook
-(before these fixes) to no fertiliser: Kapiti 5.30 → 1.37 t/ha, Kiboko 2.92 → 1.12. This forecast is wetter than most
+The scenario **No fertiliser** grows maize and sorghum at 63 % (74 % before the v3 refit; sorghum takes maize's level:
+no sorghum nitrogen trial) and the bean at none (it fixes its nitrogen). The weekly scenarios pick a new level up
+within seven days (its description is part of their hash). 1 Oct 2026 run at 74 %, early maize, median, from the
+stored outlook (before these fixes) to no fertiliser: Kapiti 5.30 → 1.37 t/ha, Kiboko 2.92 → 1.12. This forecast is wetter than most
 of the calibration seasons, so the stress is relaxed less than in the median season. The generic
 25 and 50 % levels stay as sensitivity scenarios.
 
@@ -1491,6 +1498,9 @@ at least 75 % of the trial-seasons. (`outputs/crop_engine/calibration/dssat/bean
   varieties, so it is not refitted.
 - **Starting water.** A quarter or three quarters of the available water instead of half changes a trial-season's
   yield by at most 0.36 t/ha (the bush median 4.06 and 4.04 against 4.03).
+- **On CHIRPS v3** (5 Dec 2026; the rain of each trial's cell from the record in use): unchanged. 14 of 14 bush-bean
+  trial-seasons at or above the best plots (kept), median 4.05 t/ha (4.03 on v2), ranking 0.09 (0.06), flowering
+  and maturity as before (the bean's phenology does not depend on the rain).
 
 ### DSSAT against AquaCrop and WOFOST (November 2026, `compare_engines --engine dssat`)
 
@@ -1603,6 +1613,13 @@ a season, so the pool at sowing decides the unfertilised yield, and it is the le
 (no site measures it). The organic factor (0.20 of SoilGrids' carbon / 10) still says a cropped dryland field's
 organic matter is far less active than DSSAT's default. The Machakos 2015 trial, read as sown on 4 Aug before, is
 a Long Rains trial sown on 8 Apr (*Yield data*), now grown below.
+
+**Refit on CHIRPS v3** (5 Dec 2026, the same command on the record in use, with the engine of that day): the ratio is
+0.93 at 0.5, 0.77 at 0.25, 0.64 at 0.20, 0.44 at 0.12 and 0.28 at 0.06 (38 seasons whose crop matures with 60 kg N/ha;
+41 on v2), and **0.19** gives 0.617. The factor stays **0.20** (0.635): the difference is inside the trials' own range
+(0.57–0.64) and smaller than the fit can tell apart, and a change would rebuild DSSAT's nitrogen-limited normal for
+nothing. The sites' own fields (`--nitrogen-sites`) give the same as before: Kiboko 0.1 at the regional starting
+nitrogen (its trial is irrigated, so the record does not enter), Kapiti's field 0.2, the regional value.
 
 First result (the 1 Oct 2026 forecast, FAO onset, with the first fit): early maize at Kiboko yields if sown 2.5 t/ha without
 fertiliser, 3.5 with 25 and 4.3 with 50 kg N/ha, against 4.7 with no nitrogen limit; sorghum 1.2, 1.8, 2.5 against
