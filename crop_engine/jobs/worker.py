@@ -138,8 +138,10 @@ class Worker:
             if rc is not None:
                 ok, val = self._outcome(r, rc)
                 self._close(r)
-                if ok:
-                    self.b.finish(jid, self.id, val)
+                if ok and not self.b.finish(jid, self.id, val):
+                    self.log(f"job {jid} {r.job['kind']}: ended, but it is no longer this worker's (cancelled, or "
+                             f"its lease expired): the result is not recorded")
+                elif ok:
                     self.log(f"job {jid} {r.job['kind']}: done in {now - r.job['started_at']:.1f} s")
                 else:
                     state = self.b.fail(jid, self.id, val)
