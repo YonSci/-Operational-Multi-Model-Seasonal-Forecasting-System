@@ -677,6 +677,11 @@ failure ROC area is the same (within 0.02) in 31 of 36 cells; 46 days of tempera
 units too little to change the yield ranking. These are AquaCrop's crops; 20 years and 10 members, so a cell's
 correlation is uncertain by about ±0.2.
 
+With 90% bootstrap intervals over the years (`scripts/validate_s2s.py`, S2S_VALIDATION.md), the forecast's rain adds
+skill over the observations alone (the difference's lower bound above 0) in 8 of the 36 cells: Genco Tana River
+(5 of 6), Kapiti early maize on 17 Oct and Livemo Memerush on 1 Nov. Those verdicts are shown in the Crop outlook
+tab beside the scores (`skill.json` "s2s" "verdicts").
+
 ### SEAS5 temperature (November 2026)
 
 With SEAS5 temperature the scores barely move: over the 14 years with SEAS5 files (rule 1) the rank correlation
