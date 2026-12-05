@@ -38,7 +38,8 @@ def _args(p, project, overrides):
 
 def prepare_job(p, project, modes, overrides, queue, years=None, tag=""):
     years = years or {}
-    key = f"{p.name}:{p.digest()}:prepare:{','.join(modes)}:{json.dumps(years, sort_keys=True)}{tag}"
+    span = {m: years.get(m) or ([p.years(m)[0], p.years(m)[-1]] if m != "outlook" else "run") for m in modes}
+    key = f"{p.name}:{p.digest()}:prepare:{json.dumps(span, sort_keys=True)}{tag}"
     return job("regional.prepare", {**_args(p, project, overrides), "modes": list(modes), "years": years},
                queue=queue, priority=PRIORITY["prepare"], dedupe_key=key, timeout_s=TIMEOUT_S["prepare"],
                max_attempts=2, backoff_s=60)

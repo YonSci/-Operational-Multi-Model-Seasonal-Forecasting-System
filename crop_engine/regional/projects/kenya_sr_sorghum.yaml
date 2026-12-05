@@ -23,7 +23,8 @@ weather:
   normal_from: simulate       # grid.py's normal is maize
   hindcast:
     forecast: seas5_oct
-    years: [1993, 2016]
+    years: [1993, 2025]       # the 1 Oct runs on disk; 2017-2025 are outside the rain correction's years and
+                              # hold most of HarvestStat's Short Rains county yields (1990s, then 2015-2023)
     temperature: climatology
   outlook:
     run: seasonal

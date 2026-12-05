@@ -20,7 +20,7 @@ def test_the_shipped_projects_load():
     s = S.load("kenya_sr_sorghum")
     assert m.mapspam_crop == "maiz" and m.varieties == [VK] and m.rules == [RK] and m.units is None
     assert s.mapspam_crop == "sorg" and s.varieties == ["sorghum"] and s.reported["crop"] == "sorghum"
-    assert m.years("normal") == list(range(1993, 2026)) and m.years("hindcast") == list(range(1993, 2017))
+    assert m.years("normal") == list(range(1993, 2026)) and m.years("hindcast") == list(range(1993, 2026))
     assert m.digest() != s.digest()
 
 
