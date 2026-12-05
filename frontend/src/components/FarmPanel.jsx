@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { cellKey, downloadFarm, readFarmFile } from '../lib/farmGeo'
 import FarmSatellite from './FarmSatellite'
+import IndexSeries from './IndexSeries'
 import FarmOnline, { restoreBackup } from './FarmOnline'
 import FarmRun from './FarmRun'
 import { API_BASE } from '../api/queries'
@@ -222,6 +223,7 @@ function FarmDetail({ farm, country, data, onRename, onDownload, onZoom, onDelet
   useEffect(() => setName(farm.name), [farm.id, farm.name])
   const cells = farm.cells
   const outside = country !== 'kenya'
+  const seriesPlace = { lat: farm.centre[1], lon: farm.centre[0], geometry: farm.geometry, ha: farm.ha, name: farm.name }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -246,6 +248,7 @@ function FarmDetail({ farm, country, data, onRename, onDownload, onZoom, onDelet
       </div>
       <StatusCard farm={farm} data={data} sat={sat}/>
       <FarmSatellite key={farm.id} farm={farm} onImage={onImage} onResult={setSat}/>
+      <IndexSeries key={`series-${farm.id}`} place={seriesPlace}/>
       <FarmOnline key={`online-${farm.id}`} farm={farm} country={country} onLinked={onLinked} Simulation={FarmRun}/>
       {outside && <p style={{ margin: 0, fontSize: 13, color: 'var(--caution-text)' }}>Forecast products for farms are published for Kenya&apos;s Short Rains so far.</p>}
       {data.loading && <p style={lbl}>Loading the published products...</p>}

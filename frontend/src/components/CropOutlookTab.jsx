@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import CropRegionalPanel from './CropRegionalPanel.jsx'
 import CropHindcastPanel from './CropHindcastPanel.jsx'
+import IndexSeries from './IndexSeries.jsx'
 
 // Crop outlook (experimental): AquaCrop grown in every member of each forecast run at the Kenya monitored sites, sown on
 // the platform's onset date, compared with the same crop in the observed seasons of 1993–2025 (crop_engine/,
@@ -1113,6 +1114,7 @@ export default function CropOutlookTab({ country, selectedSite, season, initId, 
 
   const site = ix.sites[sid]
   const v = ix.varieties[vk]
+  const seriesPlace = { lat: site.lat, lon: site.lon, name: site.name }
   const summary = ix.summaries?.[run.id]?.[sid]?.[vk]?.[rk]
   const res = runQ.data?.sites?.[sid]
   const members = res?.results?.[vk]?.[rk]?.members ?? []
@@ -1301,6 +1303,10 @@ export default function CropOutlookTab({ country, selectedSite, season, initId, 
 
       <div style={{ marginTop: 18 }}>
         <HistoryPanel hist={histQ.data} loading={histQ.isLoading} source={run.source} sid={sid} vk={vk} rk={rk} thr={v.failure_t_ha} msg={msg}/>
+      </div>
+
+      <div id="crop-greenness" style={{ marginTop: 18, scrollMarginTop: 12 }}>
+        <IndexSeries key={sid} place={seriesPlace}/>
       </div>
 
       <div id="crop-hindcast" style={{ marginTop: 18, scrollMarginTop: 12 }}>
