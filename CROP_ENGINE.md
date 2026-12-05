@@ -1697,6 +1697,65 @@ a limit of DSSAT's sorghum file, documented, not worked around. **Not modelled**
 extractable phosphorus at 30 m is a candidate source), and pests and diseases (DSSAT's pest module needs observed
 damage per date). Yields remain water- (and, at the levels, nitrogen-) limited.
 
+## Job queue (`crop_engine/jobs/`, December 2026)
+
+A persistent queue for the engine's long runs: hindcasts and regional runs that take a night, should survive a
+stopped worker or a sleeping laptop, and may one day be shared between machines. **Not used by the daily update**:
+`crop_engine.run_all` still runs its steps itself, one child process at a time under `proc.run_until`; nothing in the
+nightly path imports `crop_engine.jobs`.
+
+- **Store**: one SQLite file in WAL mode (`outputs/jobs/queue.db`; `--db PATH` or `CROP_JOBS_DB`), behind a small
+  interface (`jobs/backend.py`, `Backend`). A shared PostgreSQL store for workers on several machines is a stub
+  (`PostgresBackend` raises `NotImplementedError`): nothing here can test it (no server, no psycopg). Its design is in
+  the stub's docstring: the same table, `FOR UPDATE SKIP LOCKED` claims, the server's clock for leases, the DSN from
+  `CROP_JOBS_DSN`. SQLite is for workers on one machine: it is not safe over a network share.
+- **A job**: kind, JSON args, priority (higher first, then oldest), dedupe key (unique: a key already queued, running
+  or done is not queued again; one that failed or was cancelled is queued again with its attempts reset), state
+  (`queued`, `running`, `done`, `failed`, `cancelled`), attempts / max attempts (3), backoff (30 s, doubled at each
+  failed attempt, at most an hour), a wall-clock time limit per attempt, lease and heartbeat, the worker and host,
+  created / started / finished / heartbeat times, the result (what the function returned: a path, a few numbers) and
+  the last error (its traceback), and the path of the last attempt's log.
+- **Kinds** (`jobs/registry.py`): a name → `package.module:function`; the job's args are its keyword arguments. A kind
+  may also be given as the dotted path itself. `demo.*` are synthetic jobs for the tests.
+- **Workers** (`jobs/worker.py`): `--n` jobs at a time, each attempt in its own child process
+  (`python -m crop_engine.jobs.child`), started by `crop_engine/proc.py`: on Windows in a kill-on-close job object,
+  so an attempt stopped at its time limit leaves nothing running (its own pool workers included), and a worker that
+  dies takes its children with it (on Linux the child asks for SIGKILL when its parent dies). A claim is one
+  `BEGIN IMMEDIATE` transaction: two workers never take the same job. Every lease / 4 the worker renews its jobs'
+  leases (default lease 120 s); a job no longer its own (cancelled, or recovered by another worker) is stopped.
+  A worker that dies stops heartbeating: at the next claim, by any worker, its jobs go back to the queue after the
+  backoff (or fail when their attempts are used up). The attempts' specs, results and logs are in `runs/<job id>/`
+  beside the queue file. One BLAS thread per child (as `run_all`).
+- **Stopping**: `python -m crop_engine.jobs stop` (or a first Ctrl+C / SIGTERM): the running workers finish their jobs
+  and exit; workers started later are not affected. A second Ctrl+C stops the children and gives their jobs back to
+  the queue without counting the attempt.
+
+```
+python -m crop_engine.jobs --db outputs/jobs/queue.db worker --n 2            # run jobs (Ctrl+C: drain, twice: stop)
+python -m crop_engine.jobs submit demo.sleep --args '{"seconds": 2}' --dedupe s2 --timeout 600 --priority 5
+python -m crop_engine.jobs submit --file jobs.jsonl      # one job per line: {"kind": ..., "args": {...}, "dedupe_key": ...}
+python -m crop_engine.jobs status                        # counts per queue and kind, mean and max times, running jobs, workers
+python -m crop_engine.jobs list --state failed           # newest first; show ID [--log] for one job in full
+python -m crop_engine.jobs retry --failed                # or retry ID ...; cancel ID ... | --queued [--running]
+python -m crop_engine.jobs purge --days 7                # finished jobs and their attempt folders
+python -m crop_engine.jobs run --file jobs.jsonl --n 2   # submit a batch, work it off, print the outcome (exit 1 if any failed)
+```
+
+From Python: `crop_engine.jobs.job(kind, args, dedupe_key=..., timeout_s=...)`, `submit(jobs, db)`, `wait(ids, db)` and
+`run_batch(jobs, n, db)` (submit, run a worker until the queue is empty, return the jobs).
+
+**Scaling out.** On one machine: more slots (`--n`) or more worker processes on the same file (each claims
+atomically). On several machines: the PostgreSQL backend (to be written: the stub above) and the same data on each
+machine (`CROP_ENGINE_BASE`); a job's outputs then go to a shared folder or are returned small enough to store as its
+result. Jobs should write their outputs atomically (a temporary file, then `os.replace`), since an attempt stopped
+at its limit, or recovered from a dead worker, is run again.
+
+**Tests** (`tests/test_jobs.py`, synthetic jobs, about 15 s): 150 claims from four processes with no job taken twice;
+two worker processes running eight jobs each exactly once; priority order; dedupe and re-queue; retry with the backoff
+doubling; a job that always fails and one whose process dies; the time limit (a 60 s job stopped at 1 s); cancelling a
+running job; recovery of a job whose worker died, by its expired lease, both simulated and by killing a worker
+process mid-job; the CLI's `run`, `submit`, `status` and `purge`.
+
 ## Testing
 
 `python -m pytest crop_engine/tests` (also in CI: `.github/workflows/crop-engine-tests.yml`, on every pull request
