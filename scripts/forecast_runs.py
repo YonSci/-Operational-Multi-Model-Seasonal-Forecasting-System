@@ -240,6 +240,10 @@ def save(source, run, info, segs, results, extra=None):
 
 
 def write_index():
+    """index.json: every run; each with its source's verification verdict where validate_s2s.py has given one
+    (config/s2s_verification.json, S2S_VALIDATION.md; left out when the file is absent)."""
+    import s2s_skill
+    verdicts = s2s_skill.load_verdicts()
     runs = []
     for p in sorted(OUT.glob("*_????????.npz")):
         with np.load(p) as z:
@@ -248,6 +252,9 @@ def write_index():
             continue
         runs.append({**{k: meta[k] for k in ("source", "kind", "run", "obs_end", "segments", "bias_correction", "created")},
                      "model_label": SOURCES[meta["source"]][1], "members": members_kind(meta["source"]), "file": p.name})
+        ver = s2s_skill.run_verification(verdicts, meta["source"])
+        if ver:
+            runs[-1]["verification"] = ver
     runs.sort(key=lambda r: (r["kind"], r["source"], r["run"]))
     (OUT / "index.json").write_text(json.dumps({"updated": dt.datetime.now().astimezone().isoformat(timespec="minutes"),
                                                 "runs": runs}, indent=1) + "\n", encoding="utf-8")

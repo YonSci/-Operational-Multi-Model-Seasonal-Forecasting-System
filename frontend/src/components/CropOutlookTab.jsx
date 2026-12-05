@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import CropRegionalPanel from './CropRegionalPanel.jsx'
 import CropHindcastPanel from './CropHindcastPanel.jsx'
+import VerificationNote, { cropVerdictText } from './S2SVerification.jsx'
 
 // Crop outlook (experimental): AquaCrop grown in every member of each forecast run at the Kenya monitored sites, sown on
 // the platform's onset date, compared with the same crop in the observed seasons of 1993–2025 (crop_engine/,
@@ -666,6 +667,7 @@ function SkillLine({ skill, source, sid, vk, rk }) {
         <strong style={{ color: 'var(--text-body)' }}>How past forecasts did</strong> (ECMWF extended-range reforecasts {skill.s2s.years?.join('–')},
         AquaCrop): rank correlation with the crop grown in the observed weather, observations only → with the forecast’s 46-day rain:
         {' '}{Object.entries(c).map(([md, x]) => `${fmtDate('2026-' + md)} ${r2(x.reference?.r)} → ${r2(x.forecast?.r)}`).join('; ')}.
+        {skill.s2s.verdicts?.[sid]?.[vk] && <> Verdict, with 90% bootstrap intervals over the 20 years (S2S_VALIDATION.md): {cropVerdictText(skill.s2s.verdicts[sid][vk], md => fmtDate('2026-' + md))}.</>}
       </p>)
   }
   return null
@@ -1174,6 +1176,7 @@ export default function CropOutlookTab({ country, selectedSite, season, initId, 
                                 fontSize: 14, lineHeight: 1.55, maxWidth: 860 }}>
         First calibration only (maize and sorghum, against trials at Kiboko), not verified: use for discussion, not as advice. Yields
         are water-limited (no nutrient, pest or management losses), so they are higher than most smallholder fields get.
+        {run?.verification?.label && <div style={{ marginTop: 6 }}><VerificationNote v={run.verification} prefix={`Weather forecast of this run (${run.model_label})`}/></div>}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3" style={{ margin: '18px 0' }}>
