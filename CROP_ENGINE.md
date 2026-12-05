@@ -1725,7 +1725,7 @@ nightly path imports `crop_engine.jobs`.
   `BEGIN IMMEDIATE` transaction: two workers never take the same job. Every lease / 4 the worker renews its jobs'
   leases (default lease 120 s); a job no longer its own (cancelled, or recovered by another worker) is stopped.
   A worker that dies stops heartbeating: at the next claim, by any worker, its jobs go back to the queue after the
-  backoff (or fail when their attempts are used up). The attempts' specs, results and logs are in `runs/<job id>/`
+  backoff (or fail when their attempts are used up). The attempts' specs, results and logs are in `<queue>_runs/<job id>/`
   beside the queue file. One BLAS thread per child (as `run_all`).
 - **Stopping**: `python -m crop_engine.jobs stop` (or a first Ctrl+C / SIGTERM): the running workers finish their jobs
   and exit; workers started later are not affected. A second Ctrl+C stops the children and gives their jobs back to

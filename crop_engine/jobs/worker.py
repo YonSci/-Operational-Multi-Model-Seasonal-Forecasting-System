@@ -48,7 +48,8 @@ class Worker:
         self.n, self.queues, self.kinds = int(n), queues, kinds
         self.lease_s, self.poll_s = float(lease_s), float(poll_s)
         self.exit_when_empty, self.max_jobs = exit_when_empty, max_jobs
-        self.run_dir = Path(run_dir) if run_dir else Path(getattr(backend, "path", Path.cwd() / "jobs")).parent / "runs"
+        q = Path(getattr(backend, "path", Path.cwd() / "jobs"))           # <queue>_runs/ beside the queue file: two
+        self.run_dir = Path(run_dir) if run_dir else q.parent / f"{q.stem}_runs"   # queues never share job folders
         self.default_timeout_s = default_timeout_s
         self.python = python or sys.executable
         self.env = env

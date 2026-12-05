@@ -101,7 +101,7 @@ def main(argv=None):
     w.add_argument("--timeout", type=float, help="time limit (s) of a job without its own")
     w.add_argument("--exit-when-empty", action="store_true", help="exit when no job is queued or running")
     w.add_argument("--max-jobs", type=int, help="exit after starting this many attempts")
-    w.add_argument("--run-dir", help="the attempts' specs, results and logs (default: runs/ beside the queue file)")
+    w.add_argument("--run-dir", help="the attempts' specs, results and logs (default: <queue>_runs/ beside the queue file)")
 
     def job_opts(p):
         p.add_argument("--queue", default="default")
