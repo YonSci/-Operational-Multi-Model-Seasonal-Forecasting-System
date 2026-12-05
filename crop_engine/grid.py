@@ -326,12 +326,13 @@ def _detrend(x, t):
     return x - np.polyval(np.polyfit(t, x, 1), t)
 
 
-def verify(bench, cells, vk, rk, years, site_bench=None, min_years=MIN_COUNTY_YEARS):
-    """Per county: rank correlation of the area-mean normal yields with HarvestStat's Short Rains maize yields over
-    the shared years, and the Pearson correlation of both detrended; with the monitored site's single cell beside it
-    (site_bench: run_outlook's climatology.json sites) where the county has one."""
+def verify(bench, cells, vk, rk, years, site_bench=None, min_years=MIN_COUNTY_YEARS, crop="maize"):
+    """Per county: rank correlation of the area-mean normal yields with HarvestStat's Short Rains yields of the crop
+    (maize; crop_engine/regional: the project's) over the shared years, and the Pearson correlation of both
+    detrended; with the monitored site's single cell beside it (site_bench: run_outlook's climatology.json sites)
+    where the county has one."""
     from scipy.stats import pearsonr, spearmanr
-    obs = harveststat_sr()
+    obs = harveststat_sr(crop)
     series = county_series(bench, cells, vk, rk, years)
     site_county = {}
     if site_bench:

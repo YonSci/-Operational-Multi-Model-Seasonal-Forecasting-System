@@ -1,0 +1,39 @@
+# Short Rains sorghum on the 0.25 deg grid: the cells with MapSPAM 2020 rainfed sorghum (71 cells, 0.20 million ha
+# with at least 300 ha). HarvestStat has Short Rains sorghum yields for 2015-2016 only: the county check needs more.
+name: kenya_sr_sorghum
+description: Rainfed sorghum, Short Rains, every 0.25 deg cell of Kenya's counties with rainfed sorghum
+region:
+  country: KE
+  units: all
+grid:
+  cell_deg: 0.25
+  crop_mask:
+    source: mapspam2020
+    crop: sorg
+    technology: rainfed
+    min_ha: 300
+crops:
+  - variety: sorghum
+engines: [aquacrop, dssat]
+season:
+  name: short_rains
+  sowing: [fao-agricultural]
+weather:
+  normal_years: [1993, 2025]
+  normal_from: simulate       # grid.py's normal is maize
+  hindcast:
+    forecast: seas5_oct
+    years: [1993, 2016]
+    temperature: climatology
+  outlook:
+    run: seasonal
+aggregation:
+  units: county
+  weights: crop_area
+  reported:
+    source: harveststat
+    crop: sorghum
+    season: SR
+outputs:
+  dir: outputs/regional/kenya_sr_sorghum
+  chunk_cells: 25
