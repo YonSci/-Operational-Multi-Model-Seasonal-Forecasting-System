@@ -406,11 +406,11 @@ class PostgresBackend(Backend):
 
 
 def default_db():
-    """CROP_JOBS_DB, else <checkout>/outputs/jobs/queue.db (the checkout holding outputs/: crop_engine.config.BASE)."""
+    """CROP_JOBS_DB, else outputs/jobs/queue.db of the checkout whose code runs (not CROP_ENGINE_BASE's: a worktree
+    run against the main checkout's data keeps its queue in the worktree)."""
     if os.environ.get("CROP_JOBS_DB"):
         return Path(os.environ["CROP_JOBS_DB"])
-    from crop_engine import config as C
-    return C.BASE / "outputs" / "jobs" / "queue.db"
+    return Path(__file__).resolve().parents[2] / "outputs" / "jobs" / "queue.db"
 
 
 def open_backend(db=None, dsn=None):

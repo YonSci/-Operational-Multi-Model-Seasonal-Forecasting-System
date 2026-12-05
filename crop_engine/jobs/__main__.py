@@ -13,8 +13,8 @@ The job queue's command line (crop_engine/jobs; CROP_ENGINE.md, *Job queue*).
   python -m crop_engine.jobs stop                              # the running workers finish their jobs and exit
   python -m crop_engine.jobs run --file jobs.jsonl --n 2       # submit a batch, work it off, print the outcome
 
-The store: --db PATH (SQLite), else CROP_JOBS_DB, else outputs/jobs/queue.db of the checkout (crop_engine.config.BASE;
-with CROP_ENGINE_BASE set, that checkout's: give --db to keep a worktree's queue in the worktree).
+The store: --db PATH (SQLite), else CROP_JOBS_DB, else outputs/jobs/queue.db of the checkout whose code runs (with
+CROP_ENGINE_BASE set too: a worktree's queue stays in the worktree).
 """
 import argparse
 import datetime as dt
@@ -88,7 +88,7 @@ def status(b, queues=None, out=print):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m crop_engine.jobs", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--db", help="the SQLite queue file (default: CROP_JOBS_DB or outputs/jobs/queue.db)")
+    ap.add_argument("--db", help="the SQLite queue file (default: CROP_JOBS_DB or this checkout's outputs/jobs/queue.db)")
     ap.add_argument("--dsn", help="a PostgreSQL DSN (or CROP_JOBS_DSN): not implemented yet")
     sub = ap.add_subparsers(dest="cmd", required=True)
 

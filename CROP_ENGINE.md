@@ -1704,7 +1704,8 @@ stopped worker or a sleeping laptop, and may one day be shared between machines.
 `crop_engine.run_all` still runs its steps itself, one child process at a time under `proc.run_until`; nothing in the
 nightly path imports `crop_engine.jobs`.
 
-- **Store**: one SQLite file in WAL mode (`outputs/jobs/queue.db`; `--db PATH` or `CROP_JOBS_DB`), behind a small
+- **Store**: one SQLite file in WAL mode (`outputs/jobs/queue.db` of the checkout whose code runs, even with
+  `CROP_ENGINE_BASE` set; `--db PATH` or `CROP_JOBS_DB`), behind a small
   interface (`jobs/backend.py`, `Backend`). A shared PostgreSQL store for workers on several machines is a stub
   (`PostgresBackend` raises `NotImplementedError`): nothing here can test it (no server, no psycopg). Its design is in
   the stub's docstring: the same table, `FOR UPDATE SKIP LOCKED` claims, the server's clock for leases, the DSN from
