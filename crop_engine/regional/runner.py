@@ -36,6 +36,16 @@ def _date(s):
     return dt.date.fromisoformat(str(s)) if s else None
 
 
+def _dssat_runs(p):
+    """DSSAT's run folders under the project's out folder unless CROP_ENGINE_DSSAT_RUNS says otherwise: a job run by
+    any worker never uses the daily update's (data/crop_engine/dssat/run)."""
+    import sys
+    runs = os.environ.setdefault("CROP_ENGINE_DSSAT_RUNS", str(Path(p.out) / "dssat_runs"))
+    dsa = sys.modules.get("crop_engine.adapters.dssat_adapter")
+    if dsa is not None:                                                  # imported already: its folder is fixed at import
+        dsa.RUNS = Path(runs)
+
+
 def operational(p, engine):
     """Whether prepare found grid.py's own normal usable for this engine (prepare.operational_normal)."""
     f = Path(p.out) / "operational_normal.json"
@@ -98,6 +108,7 @@ def simulate(project, mode, engine, years, chunk, cells, out=None, overrides=Non
     from crop_engine.regional import engines as E
     from crop_engine.regional import spec as S
     p = S.load(project, {**(overrides or {}), **({"out": out} if out else {})})
+    _dssat_runs(p)
     eng = E.get(engine)
     fn = eng.function()
     wdir = p.out / "weather" / mode

@@ -1,11 +1,13 @@
 """
 Check that a regional project's parts are what grid.py's and hindcast.py's own code paths give for the same cells
 today (nothing is written): the normal against run_outlook.benchmark (grid.benchmark's call) and grid.dssat_benchmark's
-DSSAT tasks, one hindcast year against crop_engine.hindcast.simulate. Every member season is compared on its status,
+DSSAT tasks, one hindcast year against crop_engine.hindcast.simulate and the outlook against grid.seasonal_run (when
+the project has them). Every member season is compared on its status,
 sowing and harvest dates, yield and number of sowings. Maize projects (grid.py's variety and rule).
 
   python -m crop_engine.regional.check <project out folder> <county> <hindcast year>
-  (December 2026, Taita Taveta's 13 cells, 2005-2016 and 2015: 156/156, 156/156 and 325/325 identical)
+  (5 December 2026, Taita Taveta's 13 cells: normal 2005-2016 156/156 and 156/156, hindcast 2015 325/325,
+   outlook of 30 Nov 325/325 identical)
 """
 import json
 import sys
@@ -68,9 +70,21 @@ def main(argv=None):
         for (cid, _, _, y), r in zip(keys, res):
             ref.setdefault(cid, {})[str(y)] = r
         ok &= _report("normal dssat vs grid.dssat_benchmark's tasks", ref, _parts(out, "normal", "dssat"))
-    h = H.simulate(inp, [hy], rep, vs, G.RULES, soils, 2)
-    ok &= _report(f"hindcast {hy} aquacrop vs hindcast.simulate",
-                  {c: v["maize_early"]["fao-agricultural"] for c, v in h.items()}, _parts(out, "hindcast", "aquacrop"))
+    if (out / "parts" / "hindcast").exists():
+        h = H.simulate(inp, [hy], rep, vs, G.RULES, soils, 2)
+        ok &= _report(f"hindcast {hy} aquacrop vs hindcast.simulate",
+                      {c: v["maize_early"]["fao-agricultural"] for c, v in h.items()}, _parts(out, "hindcast", "aquacrop"))
+    if (out / "parts" / "outlook").exists() and (out / "normal_aquacrop.json").exists():
+        bench = json.loads((out / "normal_aquacrop.json").read_text(encoding="utf-8"))
+        members, _, meta = G.seasonal_run(inp, soils, vs, G.RULES, bench, 2)
+        run = json.loads((out / "weather" / "outlook" / "run.json").read_text(encoding="utf-8"))
+        if run["obs_end"] != meta["obs_end"]:
+            print(f"the outlook's observations ({run['obs_end']}) are not today's ({meta['obs_end']}): run it again")
+            ok = False
+        else:
+            ok &= _report("outlook aquacrop vs grid.seasonal_run",
+                          {c: {"run": v["maize_early"]["fao-agricultural"]} for c, v in members.items()},
+                          _parts(out, "outlook", "aquacrop"))
     print(f"{time.time() - t0:.0f} s")
     return 0 if ok else 1
 
