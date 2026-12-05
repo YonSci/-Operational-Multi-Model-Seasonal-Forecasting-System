@@ -16,6 +16,9 @@ KINDS = {
     "demo.fail": "crop_engine.jobs.demo:fail",
     "demo.crash": "crop_engine.jobs.demo:crash",
     "demo.write": "crop_engine.jobs.demo:write",
+    # regional projects (crop_engine/regional): the cells' weather, then the engines on chunks of cells
+    "regional.prepare": "crop_engine.regional.prepare:prepare",
+    "regional.simulate": "crop_engine.regional.runner:simulate",
 }
 
 
