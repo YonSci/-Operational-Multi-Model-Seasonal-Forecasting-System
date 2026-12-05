@@ -23,6 +23,7 @@ import BulletinStudio from './components/BulletinStudio'
 import WatchPanel, { loadWatches, useWatchStatuses, ALERT_STATUSES } from './components/WatchPanel'
 import ToolsPanel from './components/ToolsPanel'
 import FarmPanel from './components/FarmPanel'
+import VerificationNote from './components/S2SVerification'
 import { areaM2, bounds as farmBounds, centroid, checkGeometry, farmCells, loadFarms, newFarmId, saveFarms } from './lib/farmGeo'
 
 // --- Helpers --------------------------------------------------------------
@@ -2408,7 +2409,7 @@ function JoinedRunView({ kind, run, pixelData, baseData, isLoading, onsetDef, se
                 1993–2016 record. {cur.group === 'fao' ? `FAO water balance, ${cur.defLabel.toLowerCase()} definition` : cur.label + (cur.id === 'dunning' ? ' method' : '')}.
                 The weather forecasts are bias-corrected {/reforecast/.test(run.bias_correction ?? '') ? 'with reforecasts where available, otherwise provisionally' : 'provisionally'} (the
                 seasonal forecast's correction for the same day). The skill figures elsewhere on this dashboard are for the
-                seasonal forecast; these runs have not yet been tested on past seasons.
+                seasonal forecast{run.verification?.label ? <>. <VerificationNote v={run.verification}/></> : '; these runs have not yet been tested on past seasons.'}
               </p>
             </>
           )}

@@ -1,0 +1,349 @@
+{
+ "doc": "S2S_VALIDATION.md",
+ "created": "2026-12-05T17:30+03:00",
+ "rules": "skilful: the lower bound of the 90% bootstrap confidence interval of the score (RPSS, CRPSS) is above 0, from at least 15 independent seasons; not skilful: the interval includes or lies below 0 (worse than climatology when its upper bound is below 0); insufficient sample: fewer than 15 seasons (every real-time result: one season)",
+ "sources": {
+  "s2s-ecmwf": {
+   "status": "partly verified",
+   "skill_weeks": [
+    3
+   ],
+   "skilful_weeks_bc": [
+    1,
+    2,
+    3
+   ],
+   "skilful_weeks_provisional": [],
+   "label": "Rain skill shown in past seasons for week 3 (ECMWF reforecasts 2006-2025, Short Rains area); not for weeks 1-2 (ECMWF ENS with its provisional bias correction); not for weeks 4-6: experimental there.",
+   "evidence": "ECMWF extended-range reforecasts 2006-2025 (20 years, 7 start dates), leave-one-year-out bias correction",
+   "realtime": {
+    "d1-5": {
+     "crpss": 0.056,
+     "rpss": 0.282,
+     "runs": 31
+    },
+    "d6-10": {
+     "crpss": 0.144,
+     "rpss": 0.151,
+     "runs": 26
+    },
+    "1": {
+     "crpss": 0.027,
+     "rpss": 0.273,
+     "runs": 29
+    },
+    "2": {
+     "crpss": 0.081,
+     "rpss": 0.097,
+     "runs": 22
+    },
+    "3": {
+     "crpss": 0.092,
+     "rpss": 0.072,
+     "runs": 15
+    },
+    "4": {
+     "crpss": 0.142,
+     "rpss": 0.121,
+     "runs": 9
+    },
+    "5": {
+     "crpss": 0.179,
+     "rpss": 0.123,
+     "runs": 2
+    }
+   },
+   "realtime_vs_parent": {
+    "d1-5": 0.085,
+    "d6-10": 0.193,
+    "1": 0.08,
+    "2": 0.108,
+    "3": 0.084,
+    "4": 0.258,
+    "5": 0.308
+   }
+  },
+  "mr-ecmwf_ens_median": {
+   "status": "experimental",
+   "skill_weeks": [],
+   "label": "No rain skill shown in past seasons with its provisional bias correction (tested on ECMWF's extended-range reforecasts, the same model): experimental.",
+   "evidence": "ECMWF extended-range reforecasts 2006-2025 (20 years, 7 start dates), leave-one-year-out bias correction",
+   "realtime": {
+    "d1-5": {
+     "crpss": 0.045,
+     "rpss": 0.301,
+     "runs": 30
+    },
+    "d6-10": {
+     "crpss": 0.075,
+     "rpss": 0.106,
+     "runs": 25
+    },
+    "1": {
+     "crpss": 0.007,
+     "rpss": 0.29,
+     "runs": 28
+    },
+    "2": {
+     "crpss": 0.076,
+     "rpss": 0.086,
+     "runs": 21
+    }
+   },
+   "realtime_vs_parent": {
+    "d1-5": 0.073,
+    "d6-10": 0.142,
+    "1": 0.054,
+    "2": 0.107
+   }
+  },
+  "s2s-gefs": {
+   "status": "experimental",
+   "skill_weeks": [],
+   "label": "No rain skill shown in GEFSv12 reforecasts 2000-2019 (20 starts near 1 Nov, 5 members) with its provisional bias correction: experimental.",
+   "evidence": "GEFSv12 reforecasts, 20 starts near 1 Nov, 5 members, leave-one-year-out provisional correction",
+   "realtime": {
+    "d1-5": {
+     "crpss": 0.486,
+     "rpss": 0.61,
+     "runs": 5
+    },
+    "1": {
+     "crpss": 0.505,
+     "rpss": 0.654,
+     "runs": 3
+    }
+   },
+   "realtime_vs_parent": {
+    "d1-5": 0.56,
+    "1": 0.583
+   }
+  },
+  "mr-ecmwf_ifs025": {
+   "status": "experimental",
+   "skill_weeks": [],
+   "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+   "evidence": null,
+   "realtime": {
+    "d1-5": {
+     "crpss": -0.469,
+     "rpss": 0.052,
+     "runs": 30
+    },
+    "d6-10": {
+     "crpss": -0.506,
+     "rpss": -0.315,
+     "runs": 25
+    },
+    "1": {
+     "crpss": -0.486,
+     "rpss": 0.02,
+     "runs": 28
+    },
+    "2": {
+     "crpss": -0.66,
+     "rpss": -0.421,
+     "runs": 21
+    }
+   },
+   "realtime_vs_parent": {
+    "d1-5": -0.426,
+    "d6-10": -0.398,
+    "1": -0.416,
+    "2": -0.604
+   }
+  },
+  "mr-gfs_global": {
+   "status": "experimental",
+   "skill_weeks": [],
+   "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+   "evidence": null,
+   "realtime": {
+    "d1-5": {
+     "crpss": -0.473,
+     "rpss": 0.042,
+     "runs": 30
+    },
+    "d6-10": {
+     "crpss": -0.471,
+     "rpss": -0.185,
+     "runs": 25
+    },
+    "1": {
+     "crpss": -0.535,
+     "rpss": 0.076,
+     "runs": 28
+    },
+    "2": {
+     "crpss": -0.655,
+     "rpss": -0.153,
+     "runs": 21
+    }
+   },
+   "realtime_vs_parent": {
+    "d1-5": -0.43,
+    "d6-10": -0.365,
+    "1": -0.462,
+    "2": -0.6
+   }
+  },
+  "mr-gem_global": {
+   "status": "experimental",
+   "skill_weeks": [],
+   "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+   "evidence": null,
+   "realtime": {
+    "d1-5": {
+     "crpss": -1.138,
+     "rpss": -0.107,
+     "runs": 27
+    },
+    "d6-10": {
+     "crpss": -1.112,
+     "rpss": -0.351,
+     "runs": 22
+    },
+    "1": {
+     "crpss": -1.162,
+     "rpss": -0.154,
+     "runs": 25
+    }
+   },
+   "realtime_vs_parent": {
+    "d1-5": -1.092,
+    "d6-10": -1.001,
+    "1": -1.098
+   }
+  },
+  "mr-icon_global": {
+   "status": "experimental",
+   "skill_weeks": [],
+   "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+   "evidence": null,
+   "realtime": {
+    "d1-5": {
+     "crpss": -0.232,
+     "rpss": 0.18,
+     "runs": 28
+    },
+    "1": {
+     "crpss": -0.298,
+     "rpss": 0.193,
+     "runs": 26
+    }
+   },
+   "realtime_vs_parent": {
+    "d1-5": -0.204,
+    "1": -0.257
+   }
+  },
+  "mr-ukmo_global_deterministic_10km": {
+   "status": "experimental",
+   "skill_weeks": [],
+   "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+   "evidence": null,
+   "realtime": {
+    "d1-5": {
+     "crpss": -0.584,
+     "rpss": 0.088,
+     "runs": 27
+    },
+    "1": {
+     "crpss": -0.692,
+     "rpss": 0.078,
+     "runs": 24
+    }
+   },
+   "realtime_vs_parent": {
+    "d1-5": -0.565,
+    "1": -0.664
+   }
+  }
+ },
+ "crop": {
+  "s2s-ecmwf": {
+   "el_karama_sahiwals_farm": {
+    "maize_early": {
+     "10-01": "skilful, no added skill shown",
+     "10-17": "skilful, no added skill shown",
+     "11-01": "skilful, no added skill shown"
+    },
+    "sorghum": {
+     "10-01": "skilful, no added skill shown",
+     "10-17": "skilful, no added skill shown",
+     "11-01": "skilful, no added skill shown"
+    }
+   },
+   "genco_ltd_maralal_samburu_farm": {
+    "maize_early": {
+     "10-01": "skilful, no added skill shown",
+     "10-17": "skilful, no added skill shown",
+     "11-01": "skilful, no added skill shown"
+    },
+    "sorghum": {
+     "10-01": "skilful, no added skill shown",
+     "10-17": "skilful, no added skill shown",
+     "11-01": "skilful, no added skill shown"
+    }
+   },
+   "genco_ltd_tana_river_farm": {
+    "maize_early": {
+     "10-01": "adds skill",
+     "10-17": "adds skill",
+     "11-01": "adds skill"
+    },
+    "sorghum": {
+     "10-01": "adds skill",
+     "10-17": "adds skill",
+     "11-01": "skilful, no added skill shown"
+    }
+   },
+   "kalro_kiboko_makueni_farm": {
+    "maize_early": {
+     "10-01": "no skill shown",
+     "10-17": "skilful, no added skill shown",
+     "11-01": "no skill shown"
+    },
+    "sorghum": {
+     "10-01": "no skill shown",
+     "10-17": "skilful, no added skill shown",
+     "11-01": "no skill shown"
+    }
+   },
+   "kapiti_research_station_farm": {
+    "maize_early": {
+     "10-01": "no skill shown",
+     "10-17": "adds skill",
+     "11-01": "no skill shown"
+    },
+    "sorghum": {
+     "10-01": "no skill shown",
+     "10-17": "no skill shown",
+     "11-01": "no skill shown"
+    }
+   },
+   "livemo_ltd_memerush_kajiado": {
+    "maize_early": {
+     "10-01": "no skill shown",
+     "10-17": "no skill shown",
+     "11-01": "adds skill"
+    },
+    "sorghum": {
+     "10-01": "no skill shown",
+     "10-17": "no skill shown",
+     "11-01": "adds skill"
+    }
+   }
+  },
+  "inits": [
+   "10-01",
+   "10-17",
+   "11-01"
+  ],
+  "years": [
+   2006,
+   2025
+  ],
+  "label": "Crop hindcast with ECMWF reforecasts (AquaCrop, rule 1, 2006-2025): does the 46-day rain improve on the observations alone?"
+ }
+}

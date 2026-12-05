@@ -21,7 +21,11 @@ the latest result of each forecast source and of the benchmark, read by frontend
                     and every observed
                     season as [year, planting, harvest, yield t/ha, outcome, yield without water stress t/ha]
   bulletins/        one crop bulletin PDF per crop site (write_bulletins; index.json "bulletins")
-  skill.json        how well past crop forecasts did: the seasonal and sub-seasonal hindcast scores (write_skill)
+  skill.json        how well past crop forecasts did: the seasonal and sub-seasonal hindcast scores (write_skill),
+                    with the validation's verdict per site, crop and start for the sub-seasonal crop hindcast
+                    ("s2s" "verdicts", config/s2s_verification.json, S2S_VALIDATION.md)
+  index.json "runs" also carry each weather-forecast run's rain verification verdict ("verification": status, lead
+  weeks of rain with skill shown, label), from the same file; both are left out when it is absent.
   hindcast.json     the seasonal hindcast year by year, for the tab's Forecast skill section (write_hindcast): per
                     site, variety, rule and model, the crop in the observed weather, the forecast median and chance
                     of failure each year, the scores over all years and over the crops sown from October, the
@@ -175,6 +179,20 @@ def _score(c):
     return {"r": r(c.get("spearman")), "auc": r(c.get("failure_auc")), "bss": r(c.get("failure_bss")), "n": c.get("n_years")}
 
 
+def _verdicts():
+    """The validation's committed verdicts (scripts/validate_s2s.py --summary), {} when absent."""
+    try:
+        import s2s_skill                                  # scripts/ (on the path through crop_engine.config)
+        return s2s_skill.load_verdicts()
+    except Exception:                                     # the dashboard never fails for want of the verdicts
+        return {}
+
+
+def _run_verification(verdicts, source):
+    import s2s_skill
+    return s2s_skill.run_verification(verdicts, source)
+
+
 def write_skill(current_config, log=print):
     """skill.json: how well past crop forecasts did (crop_engine.hindcast, hindcast_s2s), compacted for the tab and the
     Forecast performance tab. Seasonal: the 1 Oct SEAS5 forecasts of the hindcast years, AquaCrop and WOFOST each
@@ -202,6 +220,7 @@ def write_skill(current_config, log=print):
     if seas:
         seas["current_config"] = current_config
         out["seasonal"] = seas
+    verdicts = _verdicts()
     for key, fname in (("s2s", "hindcast_s2s.json"), ("s2s_dssat", "hindcast_s2s_dssat.json")):
         path = V / fname
         if not path.exists():
@@ -211,6 +230,10 @@ def write_skill(current_config, log=print):
                           "years": [d["years"][0], d["years"][-1]], "inits": d.get("inits"),
                           "sites": {sid: {vk: {md: {k: _score(c.get(k)) for k in ("reference", "forecast", "forecast_t") if k in c}
                                                for md, c in ms.items()} for vk, ms in vs.items()} for sid, vs in d["sites"].items()}}
+        crop_v = ((verdicts.get("crop") or {}).get("s2s-ecmwf")) if key == "s2s" else None
+        if crop_v:                                       # validate_s2s.py: per site, crop and start (AquaCrop, rule 1)
+            out[key]["verdicts"] = crop_v
+            out[key]["verdicts_doc"] = verdicts.get("doc")
     if out:
         _dump(C.DASHBOARD_OUT / "skill.json", out)
         log(f"dashboard: crop skill ({', '.join(out)})")
@@ -362,9 +385,11 @@ def write(log=print):
     if dpath.exists():
         out_b["dssat"] = compact(json.loads(dpath.read_text(encoding="utf-8"))["sites"])
     _dump(C.DASHBOARD_OUT / "benchmark.json", out_b)
+    verdicts = _verdicts()
     _dump(C.DASHBOARD_OUT / "index.json", {
         "runs": [{**{k: r[k] for k in ("id", "source", "model_label", "run", "obs_end", "members_kind", "created")},
-                  "file": f"{r['source']}.json"} for r in runs],
+                  "file": f"{r['source']}.json",
+                  **({"verification": v} if (v := _run_verification(verdicts, r["source"])) else {})} for r in runs],
         "summaries": summaries, "wofost": wofost, "second_engine": meta0.get("second_engine", {}).get("engine"),
         "dssat": dssat, "third_engine": (meta0.get("third_engine") or {}).get("engine"),
         "sites": sites, "varieties": meta0["varieties"], "planting_rules": meta0["planting_rules"],
