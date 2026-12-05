@@ -1697,13 +1697,180 @@ a limit of DSSAT's sorghum file, documented, not worked around. **Not modelled**
 extractable phosphorus at 30 m is a candidate source), and pests and diseases (DSSAT's pest module needs observed
 damage per date). Yields remain water- (and, at the levels, nitrogen-) limited.
 
+## Fourth engine: APSIM (`crop_engine/adapters/apsim_adapter.py`, opt-in)
+
+APSIM Next Generation (2026.12.8147.0: its Maize and Sorghum models) runs on the same tasks as the other three
+engines: the same weather members, soil profile, 1 Aug soil water, sowing dates and re-sowing, and it returns the same
+outcomes. **It is opt-in and not calibrated**: `compare_engines --engine apsim` and `run_outlook.run_tasks(...,
+engine="apsim")` grow it; the published outlook, the benchmarks, the hindcasts and the daily update do not, and no
+other engine's configuration hash reads its settings (`crop_engine/apsim_cultivars.yaml`), so adding or changing it
+rebuilds nothing.
+
+First results (December 2026, the observed Short Rains 1993–2025 at the six sites):
+
+- **Yield level without water stress at Kiboko, APSIM's own cultivars, no fitting**: medium maize 7.31 t/ha against
+  Duma 43's 7.76 (−6 %; the target AquaCrop's HI0, WOFOST's AMAXTB_scale and DSSAT's G2/G3 were fitted to), early
+  maize 4.98 t/ha in 2012 and 4.33 in 2013 (the Local Katumani composite's 3.02 and the IITA median 4.5 are upper-bound
+  checks; AquaCrop 6.5, WOFOST 6.2, DSSAT 4.96), sorghum 5.24 t/ha against AquaCrop's 4.97 (+5 %). No yield-level
+  calibration was needed.
+- **Phenology at Kiboko** (2012 dry season, irrigated): days to flowering 52.8 (early maize) and 64.8 (medium), against
+  the Kenyan checks' days to silking, 53 (Local Katumani) and 64.7 (Duma 43). Maturity comes sooner than in the other
+  engines' classes: at a constant 21 °C 110 days (class 115), 129 (142) and sorghum 119 (100; DSSAT's 109).
+- **Rainfed, APSIM yields more and fails less than AquaCrop and WOFOST**, much as DSSAT does, and ranks the seasons
+  as they do: the rank correlation of the sown seasons' yields with AquaCrop is 0.71 at the median of 33 site, crop
+  and rule cells (−0.05 to 0.89), with WOFOST 0.69, with DSSAT 0.54. Its medium maize stands apart: 4.80 t/ha at the
+  median at Kiboko (FAO onset) against 0.35–0.84 in the others.
+- **Cost**: 1,056 simulations in 233 s with two CPUs in Docker, **0.22 s a member season** (5–10 s of start-up per
+  APSIM run, paid once per batch).
+
+### How it runs
+
+- **The program**: APSIM's own `Models`, no re-implementation. `apsim_adapter.runner()` uses a native install when
+  `APSIM_EXE` points to `Models.exe` / `Models` (or `Models` is on the PATH), else the APSIM Initiative's Docker image
+  when it is on the machine (`APSIM_DOCKER_IMAGE`, default `apsim_cultivars.yaml`'s; it is never pulled by the
+  engine): `apsiminitiative/apsimng:8147`, manifest digest
+  `sha256:d9e365c1bd91fbba1d9897df6e8346a7978b5ad3412c1b4225ffdfb5445adb9e`, 169 MB to download, 576 MB on disk.
+  `python -m crop_engine.adapters.apsim_adapter --check` says which. **APSIM is under the APSIM General Use Licence**
+  (free for non-commercial research); whether that covers ILRI's use of it in an operational service is for the user
+  to confirm with the APSIM Initiative: nothing beyond pulling the public image has been accepted here.
+- **Batches**: Docker start-up is slow, so `simulate_many(tasks, workers)` puts every member, season and site into
+  one `.apsimx` (one APSIM simulation each, at most 500 a file) and runs APSIM once with `--cpu-count workers` (the
+  container also gets `--cpus workers` and `--memory 2g`, `CROP_ENGINE_APSIM_MEMORY`). Re-sowing after a failed
+  establishment is one more run per round (at most `RESOW_MAX`); `run_outlook.run_tasks(..., engine="apsim")` calls
+  it. `simulate(task)` (one task) exists for the other adapters' interface and pays the start-up each time. The run
+  folder (`CROP_ENGINE_APSIM_RUNS`, default `data/crop_engine/apsim/run`) is mounted at `/work` and removed after
+  the output is read (`CROP_ENGINE_APSIM_KEEP` keeps it); in Docker Desktop it must be on a shared drive.
+- **Templates**: `crop_engine/apsim/Maize.apsimx` and `Sorghum.apsimx` are APSIM's own example simulations (ApsimX
+  repository, `Examples/Maize.apsimx` and `Examples/Sorghum.apsimx`, master, fetched 5 Dec 2026), trimmed to one
+  simulation and upgraded to file version 224 with the pinned image (`Models --upgrade`). The adapter replaces their
+  weather, clock, soil values, report and management; the management script is `crop_engine/apsim/crop_engine_manager.cs`.
+- **Output**: APSIM's SQLite `.db`, the daily `Report` table (stage, LAI, above-ground and grain dry weight, the
+  leaf's water demand and allocation, irrigation) and `_Messages` (an APSIM error makes that member an error).
+
+### Inputs
+
+- **Weather** (one `.met` file per distinct member weather): radiation, Tmax, Tmin, rain, vapour pressure (hPa) and
+  2 m wind (m/s) of the crop weather (ERA5-Land, then SEAS5 or climatology: as DSSAT's and WOFOST's; a run without
+  radiation, humidity and wind cannot grow APSIM), the latitude, and `tav` / `amp` from the member's own temperatures
+  (as DSSAT's). APSIM computes its own evaporative demand (Priestley-Taylor soil evaporation, the MicroClimate's
+  canopy demand); it is not given the platform's ET0.
+- **Soil**: the SoilGrids layers (the one holding the rooting depth split there): LL15 and DUL the layer's wilting
+  point and field capacity, SAT and KS from Saxton & Rawls (2006) as WOFOST's and DSSAT's, BD from SAT, AirDry half
+  of LL15 above 15 cm and 0.9 × LL15 to 30 cm; the coarse fragments' share taken out of each layer's water, as
+  AquaCrop's. The crop's LL is LL15, KL 0.06 to 30 cm and declining below (a fit to APSIM's example maize profile),
+  XF 1 down to the variety's rooting depth (maize 1.5 m, as the other engines) and 0 below. Runoff curve number,
+  stage-1 evaporation and drainage by the top layer's texture, DSSAT's values; organic carbon from organic matter.
+- **Initial water**: the task's fraction of each layer's available water on 1 Aug, as the other engines'.
+- **Sowing and management**: the task's date, the variety's plant population (maize 4.44, sorghum 6.67 plants/m²),
+  50 mm deep, 750 mm rows; sorghum with fixed tillering and no fertile tillers (APSIM's rule of thumb is not defined
+  near the equator). APSIM's nitrogen balance cannot be switched off: 200 kg N/ha of nitrate at sowing and 100 at 35
+  days keep it non-limiting (APSIM's nitrogen stress factor stayed at 1 on every day of the irrigated Kiboko checks
+  and of Kiboko's two wettest seasons, 1997 and 2019, 945 and 1,174 mm with 180–258 mm of drainage), so the yields are
+  water-limited as the other engines'. Harvest when APSIM says the crop is ripe.
+- **Outcomes**: no emergence by the season's end, or a maximum LAI below 5 % canopy cover (0.085), is a failed
+  establishment (dated by the canopy's end, or 15 days after sowing when nothing emerged, DSSAT's limit); maturity
+  (stage 10) with grain is ok; alive and green but not mature on 31 Mar is too late; any other crop whose canopy is
+  gone is died. Yield is the grain's dry weight (t/ha, dry matter, the engine's basis); a water-stress day is a day
+  whose water allocated to the leaves is below half their demand. The yield without water stress (`potential`,
+  off by default: one more APSIM run) grows the final sowing again with the top 60 cm refilled to field capacity
+  whenever it, or the top 15 cm, falls below 60 % of its available water.
+
+### Cultivars (`crop_engine/apsim_cultivars.yaml`)
+
+The cultivars that ship with APSIM 2026.12 were listed from its Maize and Sorghum resources:
+
+| Variety | APSIM crop and cultivar | Why |
+|---|---|---|
+| Early maize | Maize `Katumani` | Katumani Composite B (KARI Katumani, 1968): the class's own example; APSIM also has `Makueni` (same phenology, larger cob) |
+| Medium maize | Maize `sc501` | a Seed Co early-medium hybrid (Zimbabwe), the nearest to Duma 43 (a Seed Co hybrid); APSIM has no H-series or Duma cultivar |
+| Sorghum | Sorghum `early` | APSIM's generic early sorghum, the nearest to a 100-day Gadam type (its other cultivars are Australian, American and Indian hybrids) |
+| Dry bean | none | APSIM NG has no *Phaseolus* bean (its legumes are chickpea, mungbean, soybean and peanut): left out, as in WOFOST |
+
+A variety can carry its own cultivar (`commands`: the complete command list of a cultivar "<name>_ce", e.g. APSIM's
+with the juvenile phase changed); none is set. Checked: a copy of Katumani's commands reproduces APSIM's Katumani
+exactly, and a juvenile target of 250 in place of 150 °C d delays flowering by 14 days.
+
+### The yield-level check (`python -m crop_engine.calibration.apsim`)
+
+The targets the other engines were calibrated to, at KARI Kiboko (`calibration/apsim.py`; no water or nitrogen
+stress, a generic loam, the site's ERA5-Land weather; 36 simulations in 25–33 s):
+
+| Variety | Days to maturity at 21 °C: APSIM (class) | Kiboko 2012, irrigated: days to flowering (check) / maturity (AquaCrop's class) | Yield without water stress, t/ha: APSIM (target or check) | Harvest index |
+|---|---|---|---|---|
+| Early maize (Katumani) | 110 (115) | 52.8 (53) / 95 (100) | 4.98 in 2012 (Katumani 3.02, upper bound); 4.33 in 2013 (IITA median 4.5) | 0.59 |
+| Medium maize (sc501) | 129 (142) | 64.8 (64.7) / 111 (122) | 7.31 (Duma 43, 7.76) | 0.51 |
+| Sorghum (early) | 119 (100) | 59 / 103 | 5.24, SR 2012 sowings (AquaCrop's 4.97) | 0.60 |
+
+APSIM's maize lands within 6 % of Duma 43 and its sorghum within 5 % of the sorghum level the other engines share,
+with its own cultivars: **no calibration was made**. Its flowering at Kiboko matches the Kenyan checks almost to the
+day, while its maturity is earlier than the classes' (the other engines' classes were fitted to the same silking
+dates through AquaCrop's maturity_days, so the two targets are not independent). A first version of the irrigation
+rule watched only the top 60 cm and let seedlings die in a dry seedbed under "full irrigation" (two of ten sowings);
+it now also refills when the top 15 cm is dry.
+
+### APSIM against the other engines (`compare_engines --engine apsim`)
+
+`python -m crop_engine.compare_engines --engine apsim --workers 2` grows the benchmark's observed seasons (1993–2025,
+six sites, maize and sorghum, both rules: 1,188 seasons, 132 with no sowing) with APSIM, sown and re-sown exactly as
+the benchmark, into `verification/engines_apsim.json` (`--out` another folder). The run: 1,056 simulations in three
+files, 233 s with two CPUs (Docker), then 14 re-sowings in 15 s; 6 min in all with the weather and sowing dates. The
+AquaCrop, WOFOST and DSSAT columns are their benchmarks on disk (`climatology.json`, `climatology_wofost.json`,
+`climatology_dssat.json`, 24 Nov 2026) over the same seasons. FAO agricultural onset; a failure or no sowing counts as
+no yield:
+
+| Site | Early maize: median t/ha AquaCrop / WOFOST / DSSAT / APSIM | failure rate | Medium maize: median | failure rate | Sorghum: median | failure rate |
+|---|---|---|---|---|---|---|
+| El Karama | 1.86 / 1.93 / 3.82 / 1.70 | 36 / 21 / 6 / 39 % | 0.82 / 1.32 / 0.90 / 5.07 | 45 / 27 / 30 / 6 % | 2.13 / 3.28 / 2.72 / 3.86 | 33 / 6 / 15 / 9 % |
+| Genco Maralal | 0.18 / 0.52 / 2.33 / 1.95 | 58 / 48 / 18 / 45 % | 0.00 / 0.27 / 0.00 / 4.62 | 73 / 61 / 70 / 24 % | 0.60 / 1.44 / 0.88 / 3.99 | 48 / 21 / 39 / 27 % |
+| Genco Tana River | 0.57 / 0.05 / 1.26 / 0.37 | 48 / 70 / 21 / 55 % | 0.03 / 0.01 / 1.39 / 1.80 | 61 / 73 / 48 / 30 % | 0.58 / 0.35 / 0.60 / 1.44 | 45 / 58 / 42 / 27 % |
+| KALRO Kiboko | 0.37 / 0.52 / 3.57 / 2.89 | 52 / 45 / 9 / 18 % | 0.35 / 0.84 / 0.70 / 4.80 | 55 / 39 / 42 / 6 % | 0.21 / 1.58 / 1.53 / 3.29 | 55 / 24 / 15 / 9 % |
+| Kapiti | 0.00 / 0.47 / 2.14 / 3.30 | 64 / 52 / 24 / 27 % | 0.00 / 0.00 / 0.00 / 0.91 | 97 / 97 / 85 / 45 % | 0.00 / 1.31 / 0.99 / 1.11 | 67 / 33 / 42 / 45 % |
+| Livemo Memerush | 0.00 / 0.21 / 0.69 / 1.00 | 70 / 58 / 45 / 39 % | 0.00 / 0.05 / 0.35 / 2.14 | 79 / 61 / 61 / 27 % | 0.00 / 0.48 / 0.52 / 1.07 | 67 / 52 / 45 / 27 % |
+
+- **The same good and bad seasons**: APSIM's rank correlation with AquaCrop over the sown seasons is 0.71 at the median
+  of 33 cells (both rules; −0.05 to 0.89; the cells near zero are Genco Maralal with Agri rule 1, which sows few
+  crops), with WOFOST 0.69 and with DSSAT 0.54 (0.04 to 0.88). They agree on failure or not in 64 % (AquaCrop), 71 %
+  (WOFOST) and 76 % (DSSAT) of seasons at the median.
+- **APSIM fails least**, as DSSAT does, and for the same reason: its crop survives a dry spell after emergence
+  (outcomes over the 1,188 seasons: 811 ok, 112 died, 74 too late, 59 failed establishments, 14 re-sown).
+- **Medium maize is where APSIM stands apart**: 4.8 t/ha at the median at Kiboko, where the other engines give 0.35–0.84,
+  and its medium maize yields more than its early maize. Two reasons, both APSIM's own model rather than its inputs:
+  (1) its transpiration efficiency in the Short Rains is high. At Kiboko in 2002 (370 mm of rain from sowing) the crop
+  transpired 113 mm and made 11.0 t/ha of above-ground dry matter (6.6 t/ha of grain; DSSAT 0.67 t/ha), about 9.7 g
+  per kg of water, as a transpiration efficiency that rises as the air gets more humid would give: APSIM's vapour
+  pressure deficit was 1.0–1.4 kPa in December–January (from the ERA5-Land vapour pressure, read as given); soil evaporation took 231 mm, two thirds of the
+  season's water use. (2) Its Katumani is a small plant (maximum LAI 0.47 and 1.03 at Kiboko in the 2012 and 2019 seasons, at 4.4
+  plants/m²), while sc501 is a full-sized hybrid that matures in about 113 days at Kiboko, nine fewer than the medium class.
+- **Days to harvest**: 118 at the median of the cells, as DSSAT (117) and WOFOST (120); AquaCrop's 82 is shorter
+  because its dead crops end early.
+- None of the four is checked against farmers' rain-fed yields here: the Kiboko trials are well managed and largely
+  irrigated.
+
+### Limitations and what is next
+
+- **Not calibrated, and not in the outlook.** The yield level passes the Kiboko checks without fitting, but APSIM's
+  rain-fed medium maize is far above the other engines; that difference (transpiration efficiency, soil evaporation,
+  and cultivar size) is to be understood before APSIM is shown to anyone.
+- No dry bean (no *Phaseolus* in APSIM NG). The management scenarios (irrigation amounts, mulch, ridges) and the
+  nitrogen levels are not represented: the nitrogen is always non-limiting. A task's plant density (`kw` PlantPop) is
+  used.
+- No APSIM benchmark (`climatology_apsim.json`), so no hindcast (`hindcast --engine` does not offer it) and no
+  vs-normal figures; the yield without water stress is off unless a task asks for it.
+- The cultivars are APSIM's (Zimbabwean and generic stand-ins for Duma 43 and Gadam); their maturity at 21 °C is 13
+  days short (medium maize) and 19 days long (sorghum) of the classes'.
+- In Docker each APSIM run pays 5–10 s of start-up; a native install (`APSIM_EXE`) would avoid it and the Docker
+  dependency. That, and the licence for operational use, are the user's decisions.
+- Next: the medium maize difference (transpiration efficiency and soil evaporation against DSSAT's in the same
+  seasons); a phenology fit of sc501 and the sorghum to the classes through cultivar commands if it is wanted; then
+  an APSIM benchmark and hindcast, as DSSAT had, before any outlook use.
+
 ## Testing
 
 `python -m pytest crop_engine/tests` (also in CI: `.github/workflows/crop-engine-tests.yml`, on every pull request
 and push that touches the engine): the weather contract and provenance, variety scaling and parameters, sites and
 soil, the AquaCrop adapter (statuses, re-sowing, canopy, potential yield), the outcome rates, the dashboard export,
 the yield databases, the calibration sets and the phenology fit, the DSSAT adapter's files and readers (and DSSAT
-itself where it is installed: `tests/test_dssat.py`), and a **regression** check of fixed synthetic seasons against stored outputs
+itself where it is installed: `tests/test_dssat.py`), the APSIM adapter's weather, soil and `.apsimx` writers, cultivar mapping and report reader on a real APSIM report (`tests/test_apsim.py`, and APSIM itself where it is available: skipped otherwise, as in CI), and a **regression** check of fixed synthetic seasons against stored outputs
 (`tests/reference/aquacrop_synthetic.json`: regenerate it deliberately, and say why, when the adapter, AquaCrop or
 `varieties.yaml` change them).
 
@@ -1745,6 +1912,7 @@ Priorities after the November 2026 review (software MVP in place; the next miles
   hindcast and the regional map (*Third engine: DSSAT*); next, the partners' fertiliser rates and the sites' soil
   tests in `dssat_cultivars.yaml` (the questionnaire asks for them), then phosphorus where soil data allow. SARRA-Py where partner data support
   it; the Long Rains (MAM) and Ethiopia; crop
-  bulletins. Gridded regional yield forecasts: a pilot on every Kenyan county's rainfed maize is in place
+  bulletins. APSIM as a fourth engine, opt-in and uncalibrated, is in place for comparison (*Fourth engine: APSIM*);
+  next, its medium maize level against the others, then its own benchmark and hindcast. Gridded regional yield forecasts: a pilot on every Kenyan county's rainfed maize is in place
   (*Gridded regional outlook*; the eastern Short Rains counties first, all 47 since November 2026, the Long Rains
   counties marked); next, a hindcast of the grid against HarvestStat, then sorghum, and a Long Rains map.

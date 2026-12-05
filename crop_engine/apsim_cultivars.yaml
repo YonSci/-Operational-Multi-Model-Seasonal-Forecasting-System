@@ -1,0 +1,56 @@
+# APSIM Next Generation's settings for the crop engine's varieties (adapters/apsim_adapter.py, the fourth engine),
+# apart from varieties.yaml and dssat_cultivars.yaml so that no other engine's configuration (run_outlook.config_hash,
+# wofost_hash, dssat_hash) changes with them. Nothing outside apsim_adapter.py reads this file.
+#
+# APSIM is opt-in (compare_engines --engine apsim; run_outlook.run_tasks(..., engine="apsim")): it is not in the
+# published outlook, and it is not calibrated (CROP_ENGINE.md "Fourth engine: APSIM").
+
+# The program: APSIM Next Generation, by default the APSIM Initiative's public Docker image (APSIM General Use
+# Licence: free for non-commercial research; check that it covers your use). APSIM_EXE (a native Models.exe /
+# Models) or APSIM_DOCKER_IMAGE override it (apsim_adapter.runner).
+apsim:
+  image: apsiminitiative/apsimng:8147
+  image_digest: sha256:d9e365c1bd91fbba1d9897df6e8346a7978b5ad3412c1b4225ffdfb5445adb9e   # the tag's manifest list
+  version: "2026.12.8147.0"
+  # crop_engine/apsim/Maize.apsimx and Sorghum.apsimx: APSIM's own example simulations (ApsimX GitHub repository,
+  # master, Examples/Maize.apsimx and Examples/Sorghum.apsimx, fetched 5 Dec 2026; file versions 168 and 155),
+  # trimmed to one simulation (their graphs, reports and managers removed) and upgraded to file version 224 with
+  # this image (`Models --upgrade`). The adapter replaces their weather, clock, soil values, report and management.
+  templates: {Maize: Maize.apsimx, Sorghum: Sorghum.apsimx}
+
+# The crop engine's management (crop_engine/apsim/crop_engine_manager.cs): sown on the engine's sowing date at the
+# variety's plant population (varieties.yaml PlantPop, else AquaCrop's default for the crop), 50 mm deep (DSSAT's
+# 5 cm), rows 750 mm. APSIM always runs its soil nitrogen balance; to grow a water-limited crop, as the other
+# engines' outlooks are, nitrate is applied at sowing and again 35 days after it: non-limiting (APSIM's nitrogen
+# stress factor stayed at 1 on every day of the irrigated Kiboko checks and of Kiboko's wettest seasons, 1997 and
+# 2019, CROP_ENGINE.md "Fourth engine: APSIM").
+# Sorghum: fixed tillering, no fertile tillers (APSIM's
+# rule of thumb is not defined at the sites' latitudes; Gadam-type sorghum tillers little).
+management:
+  sowing_depth_mm: 50
+  row_spacing_mm: 750
+  nitrogen_at_sowing_kg_ha: 200
+  nitrogen_top_kg_ha: 100
+  nitrogen_top_days: 35
+  sorghum_tillering: 0
+  # the yield without water stress (a task's "potential"; and the calibration checks): the top IRRIGATION_DEPTH mm
+  # refilled to field capacity whenever below this fraction of their available water
+  irrigation_depth_mm: 600
+  irrigation_threshold: 0.6
+
+# Each variety's APSIM crop and cultivar, from the cultivars that ship with APSIM 2026.12 (its Maize and Sorghum
+# resources). `commands` (optional, for a calibration): the complete command list of a cultivar of the crop engine's
+# own, "<cultivar>_ce", sown in place of APSIM's: the base cultivar's commands, copied from APSIM, with the fitted
+# values changed (e.g. "[Phenology].Juvenile.Target.FixedValue = 120"). None is set: the cultivars are APSIM's own.
+# The dry bean has no APSIM crop (APSIM NG has no Phaseolus bean; mungbean, soybean and peanut are other species):
+# it is left out, as in WOFOST.
+varieties:
+  maize_early:
+    crop: Maize
+    cultivar: Katumani          # Katumani Composite B (KARI Katumani, released 1968): the class's own example
+  maize_medium:
+    crop: Maize
+    cultivar: sc501             # Seed Co early-medium hybrid (Zimbabwe), the nearest to Duma 43 (a Seed Co hybrid)
+  sorghum:
+    crop: Sorghum
+    cultivar: early             # APSIM's generic early sorghum: the nearest to a 100-day Gadam type
