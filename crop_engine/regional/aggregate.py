@@ -259,6 +259,9 @@ def outlook(p, benches, varieties_by_engine, dest=None):
                            for rk, m in rs.items()} for vk, rs in v.items()} for cid, v in members.items()}
         out[e] = (members, summ)
     members, summ = out["aquacrop"]
+    if "dssat" in out and set(out["dssat"][0]) != set(members):          # e.g. its jobs stopped: AquaCrop's alone
+        print(f"regional: DSSAT's outlook has {len(out['dssat'][0])} of {len(members)} cells: left out", flush=True)
+        out.pop("dssat")
     every = [m for v in members.values() for rs in v.values() for ms in rs.values() for m in ms]
     meta = {**{k: meta0[k] for k in ("id", "source", "model_label", "run", "obs_end", "members")},
             "low_harvest_index_pct": ro.low_harvest_index(every), "engine": ro.ENGINE,
