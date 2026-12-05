@@ -3,3 +3,6 @@ aquacrop==3.1.0
 pcse==6.0.13             # WOFOST (adapters/wofost_adapter.py); its crop parameters download once
 pyyaml>=6
 geopandas>=0.14          # crop_engine.yields.build only: the county of each site
+# APSIM Next Generation (adapters/apsim_adapter.py, the opt-in fourth engine) is not a pip package: the APSIM
+# Initiative's Docker image (docker pull apsiminitiative/apsimng:8147, about 170 MB to download, 580 MB on disk) or a
+# native install (APSIM_EXE=path to Models.exe / Models). APSIM General Use Licence: free for non-commercial research.
