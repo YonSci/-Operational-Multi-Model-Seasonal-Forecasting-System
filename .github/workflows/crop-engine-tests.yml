@@ -10,6 +10,8 @@ on:
     branches: ["main"]
     paths: ["crop_engine/**", "scripts/**", "notebook/dunning_lib.py", "backend/mam_loader.py", "config/**",
             ".github/workflows/crop-engine-tests.yml"]
+  schedule:
+    - cron: "47 3 * * *"          # daily on main, so its newest result is never stale (scripts/ci_status.py)
   workflow_dispatch:
 
 permissions:
