@@ -61,10 +61,11 @@ def test_soil_layers_split_roots_and_water():
 
 def test_cultivar_mapping_and_isolation():
     vs = _varieties()
-    assert {vk: v["apsim"]["cultivar"] for vk, v in vs.items() if "apsim" in v} == {
-        "maize_early": "Katumani", "maize_medium": "sc501", "sorghum": "early"}
-    assert [vk for vk, v in vs.items() if ap.available(v)] == ["maize_early", "maize_medium", "sorghum"]
-    assert not ap.available(vs["bean"])                                   # APSIM NG has no Phaseolus bean
+    assert {vk: (v["apsim"]["crop"], v["apsim"]["cultivar"]) for vk, v in vs.items() if "apsim" in v} == {
+        "maize_early": ("Maize", "Katumani"), "maize_medium": ("Maize", "sc501"), "sorghum": ("Sorghum", "early"),
+        "bean": ("Mungbean", "Crystal")}                                  # no Phaseolus in APSIM NG: the Mungbean
+    assert [vk for vk, v in vs.items() if ap.available(v)] == ["maize_early", "maize_medium", "sorghum", "bean"]
+    assert ap.CROPS["DryBeanGDD"] == "Mungbean"
     # the other engines' configuration hashes never read APSIM's settings: they are not rebuilt when it changes
     for fn in (ro.config_hash, ro.wofost_hash, ro.dssat_hash):
         assert "apsim" not in inspect.getsource(fn).lower()
@@ -97,11 +98,78 @@ def test_simulation_from_the_template():
     assert water["InitialValues"] == [r["SW"] for r in rows]
     man = next(z for z in zone["Children"] if z["$type"].startswith("Models.Manager,"))
     p = {d["Key"]: d["Value"] for d in man["Parameters"]}
-    assert p["SowDate"] == "2026-10-29" and p["CultivarName"] == "sc501" and p["Crop"] == "[Maize]"
+    assert p["SowDate"] == "2026-10-29" and p["CultivarName"] == "sc501_ce" and p["Crop"] == "[Maize]"
     assert float(p["Population"]) == pytest.approx(4.4444) and p["Irrigate"] == "0"
     assert any("Crop.Sow(" in ln for ln in man["CodeArray"])
     rep = next(z for z in zone["Children"] if z["$type"].startswith("Models.Report,"))
     assert "[Maize].Phenology.Stage as Stage" in rep["VariableNames"] and rep["EventNames"] == ["[Clock].DoReport"]
+
+
+def test_calibrated_cultivars():
+    """apsim_cultivars.yaml carries the calibration's command lists (calibration/apsim.py): APSIM's own cultivar with
+    the fitted phases and yield level, maize's linear water response, the bean's emergence."""
+    from crop_engine.calibration import apsim as ca
+    vs = _varieties()
+    for vk in ("maize_early", "maize_medium", "bean"):
+        cmds = vs[vk]["apsim"]["commands"]
+        keys = [c.split("=")[0].strip() for c in cmds]
+        assert len(keys) == len(set(keys)), vk                              # each parameter set once
+        assert {c.split("=")[0].strip() for c in ca.BASE[vk][1]} <= set(keys), vk   # every one of APSIM's own
+        assert ap.cultivar_name(vs[vk]["apsim"]) == ca.BASE[vk][0] + "_ce"
+    for vk in ("maize_early", "maize_medium"):
+        assert ca.WATER_RESPONSE in vs[vk]["apsim"]["commands"]
+    assert set(ca.BEAN_EMERGENCE) <= set(vs["bean"]["apsim"]["commands"])
+    assert "commands" not in vs["sorghum"]["apsim"]                      # sorghum is APSIM's own
+    v = {c.split("=")[0].strip(): c.split("=")[1].strip() for c in vs["maize_medium"]["apsim"]["commands"]}
+    assert float(v["[Phenology].GrainFilling.Target.FixedValue"]) > 550     # lengthened to the 142-day class
+    assert float(v["[Phenology].Juvenile.Target.FixedValue"]) == 250        # flowering kept
+    # the builder: phases scaled, the yield parameter set, the extras appended
+    c = ca.commands("maize_medium", {"maturity": 1.2}, 500)
+    assert "[Phenology].FloweringToGrainFilling.Target.FixedValue = 204.0" in c
+    assert "[Phenology].GrainFilling.Target.FixedValue = 660.0" in c
+    assert "[Grain].MaximumGrainsPerCob.PotentialMaximumGrainsPerCob.FixedValue = 500" in c and c[-1] == ca.WATER_RESPONSE
+    b = ca.commands("bean", {"flowering": 0.5, "maturity": 2.0}, 0.012)
+    assert "[Phenology].Vegetative.Target.FixedValue = 260.0" in b and "[Phenology].Ripening.Target.FixedValue = 10.0" in b
+    assert "[Leaf].AreaLargestLeaf.FixedValue = 0.012" in b
+
+
+def test_bean_simulation_on_the_maize_template():
+    vs = _varieties()
+    v = vs["bean"]
+    rows = ap.soil_layers(LAYERS, 200, 0.4)
+    sim = ap.simulation("j1", "Mungbean", v["apsim"], "w00000.met", dt.date(2026, 8, 1), dt.date(2027, 3, 31), rows,
+                        -2.21, 37.72, 975.0, dt.date(2026, 10, 29), 13.16, irrigate=False)
+    json.dumps(ap.apsimx([sim]))
+    zone = next(c for c in sim["Children"] if c["$type"].startswith("Models.Core.Zone,"))
+    plants = [z for z in zone["Children"] if z["$type"].startswith("Models.PMF.Plant,")]
+    assert len(plants) == 1 and plants[0]["Name"] == plants[0]["ResourceName"] == "Mungbean"
+    assert [c["Name"] for c in plants[0]["Children"]] == ["Crystal_ce"]   # the calibrated cultivar
+    soil = next(z for z in zone["Children"] if z["$type"].startswith("Models.Soils.Soil,"))
+    phys = next(c for c in soil["Children"] if c["$type"].startswith("Models.Soils.Physical,"))
+    assert phys["Children"][0]["Name"] == "MungbeanSoil"
+    man = next(z for z in zone["Children"] if z["$type"].startswith("Models.Manager,"))
+    p = {d["Key"]: d["Value"] for d in man["Parameters"]}
+    assert p["Crop"] == "[Mungbean]" and p["RowSpacing"] == "500" and p["CultivarName"] == "Crystal_ce"
+    rep = next(z for z in zone["Children"] if z["$type"].startswith("Models.Report,"))
+    assert "[Mungbean].Phenology.Stage as Stage" in rep["VariableNames"]
+    # the maize template itself is unchanged by the swap
+    assert ap.template("Maize")["Children"][0]["Children"] is not None
+    tz = [z for c in ap.template("Maize")["Children"] for z in c.get("Children", []) if z["$type"].startswith("Models.Core.Zone,")]
+    assert any(z.get("Name") == "Maize" for z in tz[0]["Children"] if z["$type"].startswith("Models.PMF.Plant,"))
+
+
+def test_mungbean_stages():
+    d = pd.date_range("2026-10-01", "2027-01-31")
+    plant = dt.date(2026, 10, 10)
+    k0 = (pd.Timestamp(plant) - d[0]).days
+    rows = [{"Date": x, "Stage": (1.0 if k < k0 else 3.0 + (k - k0 - 5) / 10 if k >= k0 + 5 else 2.0),
+             "LAI": 1.0 if k >= k0 + 5 else 0.0, "Biomass": 300.0, "Grain": 150.0 if k >= k0 + 60 else 0.0,
+             "Alive": int(k >= k0), "WD": 0.0, "WA": 0.0, "Irr": 0.0} for k, x in enumerate(d)]
+    df = _report(rows)
+    o = ap.outcome(df, plant, d[-1].date(), "Mungbean")
+    assert o["anthesis"] == d[k0 + 15].date().isoformat()                 # StartFlowering, stage 4
+    assert o["maturity"] == d[k0 + 75].date().isoformat() and o["status"] == "ok" and o["yield_t_ha"] == 1.5
+    assert ap.outcome(df, plant, d[-1].date(), "Maize")["anthesis"] == d[k0 + 45].date().isoformat()   # stage 7
 
 
 def _report(rows):
@@ -177,7 +245,7 @@ def test_runner_prefers_a_native_install(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(not ap.installed(), reason="APSIM is not available here (APSIM_EXE or the Docker image)")
-def test_apsim_grows_maize_and_sorghum(tmp_path, monkeypatch):
+def test_apsim_grows_maize_sorghum_and_bean(tmp_path, monkeypatch):
     monkeypatch.setattr(ap, "RUNS", tmp_path)
     vs = _varieties()
     dates = pd.date_range("2026-08-01", "2027-03-31")
@@ -187,8 +255,11 @@ def test_apsim_grows_maize_and_sorghum(tmp_path, monkeypatch):
                           rad=np.full((1, T), 21.0), vap=np.full((1, T), 16.0), wind2=np.full((1, T), 2.0),
                           et0=np.full((1, T), 4.5), source=np.zeros(T), planting=[dt.date(2026, 10, 16)], resow=[[]],
                           variety=v, kw=v["kw"], layers=LAYERS, initial_frac=0.3, lat=-2.21, lon=37.72, elev=975.0)
-    res = ap.simulate_many([task(vs["maize_early"]), task(vs["sorghum"])], workers=1)
+    res = ap.simulate_many([task(vs["maize_early"]), task(vs["sorghum"]), task(vs["bean"])], workers=1)
     for (m,) in res:
         assert m["status"] in ("ok", "died", "too_late", "failed_establishment"), m
         assert m["sowings"] == 1 and m["rain_mm"] > 0
     assert res[0][0]["status"] == "ok" and res[0][0]["yield_t_ha"] > 0.5
+    bean = res[2][0]                                                      # the dry bean, as APSIM's Mungbean
+    assert bean["status"] == "ok" and 0.2 < bean["yield_t_ha"] < 4 and bean["emergence"] < bean["anthesis"] < bean["maturity"]
+    assert 55 <= (dt.date.fromisoformat(bean["maturity"]) - dt.date(2026, 10, 16)).days <= 90

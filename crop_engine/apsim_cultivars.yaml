@@ -3,7 +3,8 @@
 # wofost_hash, dssat_hash) changes with them. Nothing outside apsim_adapter.py reads this file.
 #
 # APSIM is opt-in (compare_engines --engine apsim; run_outlook.run_tasks(..., engine="apsim")): it is not in the
-# published outlook, and it is not calibrated (CROP_ENGINE.md "Fourth engine: APSIM").
+# published outlook. Its cultivars are calibrated by crop_engine/calibration/apsim.py (CROP_ENGINE.md "Fourth engine:
+# APSIM", "APSIM's calibration").
 
 # The program: APSIM Next Generation, by default the APSIM Initiative's public Docker image (APSIM General Use
 # Licence: free for non-commercial research; check that it covers your use). APSIM_EXE (a native Models.exe /
@@ -16,7 +17,7 @@ apsim:
   # master, Examples/Maize.apsimx and Examples/Sorghum.apsimx, fetched 5 Dec 2026; file versions 168 and 155),
   # trimmed to one simulation (their graphs, reports and managers removed) and upgraded to file version 224 with
   # this image (`Models --upgrade`). The adapter replaces their weather, clock, soil values, report and management.
-  templates: {Maize: Maize.apsimx, Sorghum: Sorghum.apsimx}
+  templates: {Maize: Maize.apsimx, Sorghum: Sorghum.apsimx, Mungbean: Maize.apsimx}   # the Mungbean on the maize example
 
 # The crop engine's management (crop_engine/apsim/crop_engine_manager.cs): sown on the engine's sowing date at the
 # variety's plant population (varieties.yaml PlantPop, else AquaCrop's default for the crop), 50 mm deep (DSSAT's
@@ -24,8 +25,8 @@ apsim:
 # engines' outlooks are, nitrate is applied at sowing and again 35 days after it: non-limiting (APSIM's nitrogen
 # stress factor stayed at 1 on every day of the irrigated Kiboko checks and of Kiboko's wettest seasons, 1997 and
 # 2019, CROP_ENGINE.md "Fourth engine: APSIM").
-# Sorghum: fixed tillering, no fertile tillers (APSIM's
-# rule of thumb is not defined at the sites' latitudes; Gadam-type sorghum tillers little).
+# Sorghum: fixed tillering, no fertile tillers (APSIM's rule of thumb is not defined at the sites' latitudes; Gadam-type
+# sorghum tillers little). A variety's row_spacing_mm overrides the rows (the bean: 500 mm, DSSAT's 50 cm).
 management:
   sowing_depth_mm: 50
   row_spacing_mm: 750
@@ -38,19 +39,68 @@ management:
   irrigation_depth_mm: 600
   irrigation_threshold: 0.6
 
-# Each variety's APSIM crop and cultivar, from the cultivars that ship with APSIM 2026.12 (its Maize and Sorghum
-# resources). `commands` (optional, for a calibration): the complete command list of a cultivar of the crop engine's
-# own, "<cultivar>_ce", sown in place of APSIM's: the base cultivar's commands, copied from APSIM, with the fitted
-# values changed (e.g. "[Phenology].Juvenile.Target.FixedValue = 120"). None is set: the cultivars are APSIM's own.
-# The dry bean has no APSIM crop (APSIM NG has no Phaseolus bean; mungbean, soybean and peanut are other species):
-# it is left out, as in WOFOST.
+# Each variety's APSIM crop and cultivar, from the crops and cultivars that ship with APSIM 2026.12 (its Maize,
+# Sorghum and Mungbean resources). `commands`: the complete command list of a cultivar of the crop engine's own,
+# "<cultivar>_ce", sown in place of APSIM's: APSIM's own cultivar's commands (calibration/apsim.py BASE) with the
+# calibrated values (`python -m crop_engine.calibration.apsim --fit`, outputs/crop_engine/calibration/apsim/fit.json,
+# 6 Dec 2026), copied here by hand:
+#   maize   [Leaf].Photosynthesis.FW.Deficient.XYPairs.X = 0, 1: photosynthesis falls in proportion to the water
+#           supply / demand (APSIM's maize keeps it whole down to 30 % of the demand: 0, 0.3), as APSIM's Mungbean,
+#           Soybean and Classic maize and the other three engines; a crop with no water stress is unchanged
+#           FloweringToGrainFilling and GrainFilling (post-flowering thermal time) times 1.1 (early) and 1.233
+#           (medium): 115 and 142 days to maturity at 21 °C, the classes'; flowering unchanged (Kiboko checks)
+#           medium: 500 grains per cob (sc501's 468): Duma 43's 7.76 t/ha well watered at Kiboko
+#   bean    APSIM NG has no Phaseolus: APSIM's Mungbean (Vigna radiata) stands in, labelled as such. Germination and
+#           emergence on its vegetative thermal time (base 7.5 °C; the Mungbean's starts at 20 °C, a common bean's at
+#           about 8-10); Vegetative times 0.725 (35 days to flowering at 21 °C) and the reproductive phases times
+#           1.267 (75 days to maturity, the class's); largest leaf 175 cm2 (the Mungbean's 60): AquaCrop's bean
+#           without water stress at Kiboko (2.17 t/ha, the Short Rains median; DSSAT's 3.95 is out of its reach)
+# Sorghum keeps APSIM's own cultivar (checked: 5.24 t/ha against AquaCrop's 4.97 at Kiboko).
 varieties:
   maize_early:
     crop: Maize
     cultivar: Katumani          # Katumani Composite B (KARI Katumani, released 1968): the class's own example
+    commands:
+      - "[Phenology].Juvenile.Target.FixedValue = 150"
+      - "[Phenology].Photosensitive.Target.XYPairs.X = 0, 12.5, 24"
+      - "[Phenology].Photosensitive.Target.XYPairs.Y = 0, 0, 115"
+      - "[Phenology].FlagLeafToFlowering.Target.FixedValue = 10"
+      - "[Phenology].FloweringToGrainFilling.Target.FixedValue = 132.0"     # APSIM's 120, times 1.1
+      - "[Phenology].GrainFilling.Target.FixedValue = 583.0"                # APSIM's 530, times 1.1
+      - "[Cob].DMDemands.Structural.DMDemandFunction.MaximumOrganWt.FixedValue = 14"
+      - "[Grain].MaximumGrainsPerCob.PotentialMaximumGrainsPerCob.FixedValue = 405"
+      - "[Grain].MaximumPotentialGrainSize.FixedValue = 0.375"
+      - "[Leaf].Photosynthesis.FW.Deficient.XYPairs.X = 0, 1"               # APSIM's maize: 0, 0.3
   maize_medium:
     crop: Maize
     cultivar: sc501             # Seed Co early-medium hybrid (Zimbabwe), the nearest to Duma 43 (a Seed Co hybrid)
+    commands:
+      - "[Phenology].Juvenile.Target.FixedValue = 250"
+      - "[Phenology].Photosensitive.Target.XYPairs.X = 0, 12.5, 24"
+      - "[Phenology].Photosensitive.Target.XYPairs.Y = 0, 0, 264.5"
+      - "[Phenology].FlagLeafToFlowering.Target.FixedValue = 10"
+      - "[Phenology].FloweringToGrainFilling.Target.FixedValue = 209.6"     # APSIM's 170, times 1.233
+      - "[Phenology].GrainFilling.Target.FixedValue = 678.2"                # APSIM's 550, times 1.233
+      - "[Cob].DMDemands.Structural.DMDemandFunction.MaximumOrganWt.FixedValue = 14"
+      - "[Grain].MaximumPotentialGrainSize.FixedValue = 0.361"
+      - "[Grain].MaximumGrainsPerCob.PotentialMaximumGrainsPerCob.FixedValue = 500"   # APSIM's 468
+      - "[Leaf].Photosynthesis.FW.Deficient.XYPairs.X = 0, 1"               # APSIM's maize: 0, 0.3
   sorghum:
     crop: Sorghum
     cultivar: early             # APSIM's generic early sorghum: the nearest to a 100-day Gadam type
+  bean:
+    crop: Mungbean              # a stand-in: APSIM NG has no Phaseolus (common bean) model
+    cultivar: Crystal           # Australian mungbean (APSIM's Mungbean resource), refitted below
+    row_spacing_mm: 500
+    commands:
+      - "[Phenology].Vegetative.Target.FixedValue = 377.0"                  # APSIM's 520, times 0.725
+      - "[Phenology].EarlyFlowering.Target.FixedValue = 63.3"               # the reproductive phases: times 1.267
+      - "[Phenology].EarlyPodDevelopment.Target.FixedValue = 63.3"
+      - "[Phenology].EarlyGrainFilling.Target.FixedValue = 126.7"
+      - "[Phenology].MidGrainFilling.Target.FixedValue = 190.0"
+      - "[Phenology].LateGrainFilling.Target.FixedValue = 63.3"
+      - "[Phenology].Maturing.Target.FixedValue = 6.3"
+      - "[Phenology].Ripening.Target.FixedValue = 6.3"
+      - "[Leaf].AreaLargestLeaf.FixedValue = 0.0175"                        # the Mungbean's 0.006 m2
+      - "[Phenology].PreemergThermalTime.Response.X = 7.5, 30, 43, 45"      # the Mungbean's 9, 14, 20, 40
+      - "[Phenology].PreemergThermalTime.Response.Y = 0, 22.5, 22.5, 0"     # and 0, 0, 0, 15

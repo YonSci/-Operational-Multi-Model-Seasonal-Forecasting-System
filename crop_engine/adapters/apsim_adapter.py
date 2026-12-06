@@ -1,8 +1,10 @@
 """
-APSIM Next Generation (Maize, Sorghum) for one site, variety and planting rule: a fourth crop engine on the same
-weather, soil, initial water and sowing dates as AquaCrop, WOFOST and DSSAT (aquacrop_adapter, wofost_adapter,
-dssat_adapter), with the same task and outcome dictionaries. Opt-in and not calibrated: it is not in the published
-outlook (CROP_ENGINE.md "Fourth engine: APSIM").
+APSIM Next Generation (Maize, Sorghum; its Mungbean as a stand-in for the dry bean, APSIM NG having no Phaseolus) for
+one site, variety and planting rule: a fourth crop engine on the same weather, soil, initial water and sowing dates as
+AquaCrop, WOFOST and DSSAT (aquacrop_adapter, wofost_adapter, dssat_adapter), with the same task and outcome
+dictionaries. Opt-in: it is not in the published outlook. Its cultivars are calibrated (calibration/apsim.py: maize's
+linear water response, the classes' phenology, the yield level; apsim_cultivars.yaml commands; CROP_ENGINE.md
+"Fourth engine: APSIM").
 
 Entry points (for compare_engines, run_outlook.run_tasks(..., engine="apsim") and any other orchestrator):
   simulate(task)                     one task → [member outcome dict, ...], as the other adapters
@@ -38,7 +40,8 @@ carbon from organic matter / 1.724. Initial water on the first day (1 Aug): the 
 available water, as the other engines'.
 
 Crop and management: apsim_cultivars.yaml (crop, cultivar, optional cultivar commands; nitrogen and irrigation).
-Sown on the task's date at the variety's plant population, 50 mm deep, 750 mm rows. APSIM's nitrogen balance cannot be
+Sown on the task's date at the variety's plant population, 50 mm deep, 750 mm rows (a variety's row_spacing_mm: the
+bean's 500). APSIM's nitrogen balance cannot be
 switched off: nitrate at sowing and 35 days after keeps the crop free of nitrogen stress (water-limited, as the other
 engines). Harvested when APSIM says the crop is ripe. A task's "potential" (default False here: a second APSIM run)
 grows the final sowing again with the top 60 cm refilled to field capacity whenever it falls below 60 % of its
@@ -53,7 +56,7 @@ daily report (phenological stage, LAI, above-ground and grain dry weight, water 
   died                  emerged and established, then no grain at maturity, or the canopy gone before it
   too_late              alive and green (LAI ≥ 0.01) but not mature on the season's last day
 Yield: grain dry weight (g/m2 / 100 = t/ha, dry matter, the engine's basis); biomass the above-ground dry weight;
-anthesis the flowering date (stage 7). Re-sowing after a failed establishment as the other engines (each round of
+anthesis the flowering date (stage 7; the Mungbean's StartFlowering, stage 4: STAGES). Re-sowing after a failed establishment as the other engines (each round of
 re-sowings is one more APSIM run). Water-stress days: days from sowing to harvest whose water supply was below half
 the crop's demand (APSIM's leaf water allocation / demand < STRESS_RATIO).
 """
@@ -83,14 +86,19 @@ TEMPLATES = HERE / "apsim"
 MANAGER_FILE = TEMPLATES / "crop_engine_manager.cs"
 RUNS = Path(os.environ.get("CROP_ENGINE_APSIM_RUNS") or C.CACHE / "apsim" / "run")
 
-CROPS = {"MaizeGDD": "Maize", "SorghumGDD": "Sorghum"}     # AquaCrop crop → APSIM crop (no dry bean in APSIM NG)
+CROPS = {"MaizeGDD": "Maize", "SorghumGDD": "Sorghum",       # AquaCrop crop → APSIM crop; APSIM NG has no Phaseolus
+         "DryBeanGDD": "Mungbean"}                           # bean: the dry bean is grown as its Mungbean (a stand-in)
 K_EXT = 0.6
 ESTABLISHED_LAI = -np.log(1 - 0.05) / K_EXT
 NO_GRAIN_T_HA = 0.01
 GREEN_LAI = 0.01
 GERMINATION_DAYS = 15
 CANOPY_STEP = 7
-STAGE = {"emergence": 3, "flowering": 7, "maturity": 10}  # APSIM's maize and sorghum stage numbers
+# APSIM's stage numbers: maize and sorghum (Flowering is stage 7), Mungbean (StartFlowering is stage 4)
+STAGES = {"Maize": {"emergence": 3, "flowering": 7, "maturity": 10},
+          "Sorghum": {"emergence": 3, "flowering": 7, "maturity": 10},
+          "Mungbean": {"emergence": 3, "flowering": 4, "maturity": 10}}
+STAGE = STAGES["Maize"]
 BATCH = 500                    # simulations per .apsimx file
 TIMEOUT_S = 3600
 DOCKER_MEMORY = os.environ.get("CROP_ENGINE_APSIM_MEMORY", "2g")
@@ -158,7 +166,7 @@ def describe():
     a = settings().get("apsim") or {}
     r = runner()
     how = "not available" if r is None else f"native {r[1]}" if r[0] == "native" else f"Docker {r[1]}"
-    return f"APSIM Next Generation {a.get('version', '?')} (Maize, Sorghum; {how})"
+    return f"APSIM Next Generation {a.get('version', '?')} (Maize, Sorghum, Mungbean as the bean; {how})"
 
 
 # ── weather ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -275,7 +283,8 @@ def set_soil(soil, rows, crop, lat, lon):
 
 # ── the .apsimx ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def template(crop):
-    """APSIM's trimmed example simulation for the crop (crop_engine/apsim/<crop>.apsimx: module doc of the settings)."""
+    """APSIM's trimmed example simulation for the crop (crop_engine/apsim/<crop>.apsimx: module doc of the settings;
+    the Mungbean takes the maize example, its Plant swapped in simulation())."""
     name = ((settings().get("apsim") or {}).get("templates") or {}).get(crop, f"{crop}.apsimx")
     return json.loads((TEMPLATES / name).read_text(encoding="utf-8"))
 
@@ -299,7 +308,7 @@ def cultivar_name(cfg):
 def manager_node(crop, cfg, plant, population_m2, irrigate):
     m = settings().get("management") or {}
     p = {"Crop": f"[{crop}]", "SowDate": pd.Timestamp(plant).strftime("%Y-%m-%d"), "CultivarName": cultivar_name(cfg),
-         "Population": f"{population_m2:.4f}", "RowSpacing": str(m.get("row_spacing_mm", 750)),
+         "Population": f"{population_m2:.4f}", "RowSpacing": str(cfg.get("row_spacing_mm", m.get("row_spacing_mm", 750))),
          "SowingDepth": str(m.get("sowing_depth_mm", 50)), "Tillering": str(m.get("sorghum_tillering", 0)),
          "NitrogenKgHa": str(m.get("nitrogen_at_sowing_kg_ha", 200)), "NitrogenTopKgHa": str(m.get("nitrogen_top_kg_ha", 100)),
          "NitrogenTopDays": str(m.get("nitrogen_top_days", 35)), "Irrigate": "1" if irrigate else "0",
@@ -341,6 +350,8 @@ def simulation(name, crop, cfg, met_name, start, end, rows, lat, lon, elev, plan
                 elif zt.startswith("Models.Surface.SurfaceOrganicMatter,"):
                     z.update({"InitialResidueMass": 0.0, "InitialResidueName": "none", "InitialResidueType": crop.lower()})
                 elif zt.startswith("Models.PMF.Plant,"):
+                    if z["Name"] != crop:                                  # a crop grown on another crop's example
+                        z.update({"Name": crop, "ResourceName": crop, "Children": []})
                     _with_cultivar(z, crop, cfg)
                 kids.append(z)
             if not any(z["$type"].startswith("Models.Irrigation,") for z in kids):
@@ -386,8 +397,9 @@ def _first(df, mask):
     return d.iloc[0].date() if len(d) else None
 
 
-def outcome(df, plant, last_day):
-    """A member's outcome from its daily report (module doc)."""
+def outcome(df, plant, last_day, crop="Maize"):
+    """A member's outcome from its daily report (module doc); `crop` the APSIM crop (its stage numbers, STAGES)."""
+    STAGE = STAGES[crop]
     plant = pd.Timestamp(plant)
     life = df[df.Date >= plant]
     alive = life[life.Alive.astype(float) > 0]
@@ -433,7 +445,7 @@ def member(task, m, plant, df, dates, error=None):
              biomass_t_ha=None, harvest=None, max_canopy=None, stress_days=None, rain_mm=None, sources=None)
     if df is None or not len(df):
         return dict(r, error=f"APSIM did not run this member ({error or 'no report'})")
-    o = outcome(df, plant, dates[-1].date())
+    o = outcome(df, plant, dates[-1].date(), CROPS[task["variety"]["aquacrop_crop"]])
     r.update(o)
     kh = int(dates.get_indexer([pd.Timestamp(o["harvest"])])[0]) if o["harvest"] else len(dates) - 1
     kh = kh if kh >= 0 else len(dates) - 1
@@ -601,7 +613,7 @@ def simulate_many(tasks, workers=2, log=None):
         for j, (ti, m, p, _) in enumerate(pot):
             df, _ = got[j]
             if df is not None:
-                o = outcome(df, p, dates_of[ti][-1].date())
+                o = outcome(df, p, dates_of[ti][-1].date(), CROPS[tasks[ti]["variety"]["aquacrop_crop"]])
                 res[ti][m]["potential_t_ha"] = o["yield_t_ha"] if o["status"] in ("ok", "died") else 0.0
     out = []
     for ti, t in enumerate(tasks):
