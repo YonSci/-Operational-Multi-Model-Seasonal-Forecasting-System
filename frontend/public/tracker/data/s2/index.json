@@ -1,0 +1,149 @@
+{
+ "made": "2026-12-06T22:33+03:00",
+ "through": "2026-12-06",
+ "collection": "COPERNICUS/S2_SR_HARMONIZED",
+ "clouds": "Cloud Score+ cs_cdf >= 0.6",
+ "clear_min": 0.6,
+ "indices": [
+  "ndvi",
+  "evi",
+  "savi",
+  "msavi",
+  "gndvi",
+  "ndre",
+  "arvi",
+  "vari",
+  "ndmi",
+  "nbr",
+  "nirv",
+  "mtvi2"
+ ],
+ "places": [
+  {
+   "id": "el_karama_sahiwals_farm",
+   "name": "El Karama Sahiwals Farm",
+   "kind": "site",
+   "lat": 0.2074,
+   "lon": 36.9038,
+   "shape": "circle 500 m",
+   "area_ha": 78.3,
+   "bbox": [
+    36.8993,
+    0.2029,
+    36.9083,
+    0.2119
+   ],
+   "hash": "e7b1abaa7acd",
+   "file": "el_karama_sahiwals_farm.csv",
+   "views": 396,
+   "first": "2019-01-09",
+   "last": "2026-11-30",
+   "complete": true
+  },
+  {
+   "id": "genco_ltd_maralal_samburu_farm",
+   "name": "Genco LTD Maralal Samburu Farm",
+   "kind": "site",
+   "lat": 0.9273,
+   "lon": 36.569,
+   "shape": "circle 500 m",
+   "area_ha": 78.3,
+   "bbox": [
+    36.5645,
+    0.9228,
+    36.5735,
+    0.9318
+   ],
+   "hash": "c0f8e743a967",
+   "file": "genco_ltd_maralal_samburu_farm.csv",
+   "views": 393,
+   "first": "2019-01-09",
+   "last": "2026-11-30",
+   "complete": true
+  },
+  {
+   "id": "genco_ltd_tana_river_farm",
+   "name": "Genco LTD Tana River Farm",
+   "kind": "site",
+   "lat": -2.21314,
+   "lon": 40.0517,
+   "shape": "circle 500 m",
+   "area_ha": 78.3,
+   "bbox": [
+    40.0472,
+    -2.21764,
+    40.0562,
+    -2.20864
+   ],
+   "hash": "2231dabc6799",
+   "file": "genco_ltd_tana_river_farm.csv",
+   "views": 151,
+   "first": "2019-03-12",
+   "last": "2026-12-05",
+   "complete": false
+  },
+  {
+   "id": "kalro_kiboko_makueni_farm",
+   "name": "KALRO Kiboko, Makueni Farm",
+   "kind": "site",
+   "lat": -2.21046,
+   "lon": 37.719,
+   "shape": "circle 500 m",
+   "area_ha": 78.3,
+   "bbox": [
+    37.7145,
+    -2.21496,
+    37.7235,
+    -2.20596
+   ],
+   "hash": "5e41195b91cd",
+   "file": "kalro_kiboko_makueni_farm.csv",
+   "views": 251,
+   "first": "2019-01-29",
+   "last": "2026-12-03",
+   "complete": true
+  },
+  {
+   "id": "kapiti_research_station_farm",
+   "name": "Kapiti Research Station Farm",
+   "kind": "site",
+   "lat": -1.63209,
+   "lon": 37.1479,
+   "shape": "boundary",
+   "area_ha": 12960.1,
+   "bbox": [
+    37.05273,
+    -1.70951,
+    37.19475,
+    -1.56409
+   ],
+   "hash": "8190559ac200",
+   "file": "kapiti_research_station_farm.csv",
+   "views": 191,
+   "first": "2019-01-09",
+   "last": "2026-11-30",
+   "complete": true
+  },
+  {
+   "id": "livemo_ltd_memerush_kajiado",
+   "name": "LiveMo LTD, Memerush, Kajiado",
+   "kind": "site",
+   "lat": -2.38726,
+   "lon": 37.485,
+   "shape": "circle 500 m",
+   "area_ha": 78.3,
+   "bbox": [
+    37.4805,
+    -2.39176,
+    37.4895,
+    -2.38276
+   ],
+   "hash": "b343d6f85234",
+   "file": "livemo_ltd_memerush_kajiado.csv",
+   "views": 251,
+   "first": "2019-01-14",
+   "last": "2026-11-30",
+   "complete": true
+  }
+ ]
+}
