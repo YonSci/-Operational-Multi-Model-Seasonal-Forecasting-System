@@ -85,7 +85,7 @@ const TOOL_GROUPS = [
     ['Crop outlooks', 'Experimental', 'Maize, sorghum and bean at monitored Kenyan sites with AquaCrop, WOFOST and DSSAT. Not yet verified against observed yields.'],
     ['Advisory', 'Draft', 'Draft guidance and crop options for one decision at a place, to check with a local adviser.'],
     ['My farms', 'New', 'Draw or upload a farm boundary, then see the forecast cells it overlaps and a recent satellite view. Kept in your browser.'],
-    ['Farm diary and farm crop runs', 'Coming soon', 'Record what was done on the farm, and see crop runs for your own field the day after.'],
+    ['Farm diary and farm crop runs', 'New', 'Record what was done on the farm, and see crop runs for your own field the day after.'],
   ] },
 ]
 
