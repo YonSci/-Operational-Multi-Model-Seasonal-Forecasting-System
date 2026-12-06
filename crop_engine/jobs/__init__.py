@@ -1,8 +1,9 @@
 """
 A persistent job queue for the crop engine's long runs (crop_engine/jobs; CROP_ENGINE.md, *Job queue*).
 
-  backend.py   the store: SQLite in WAL mode by default (outputs/jobs/queue.db, or CROP_JOBS_DB / --db), behind a
-               small interface for a shared PostgreSQL store (not implemented yet: a stub)
+  backend.py   the store's interface and SQLite in WAL mode, the default (outputs/jobs/queue.db, or CROP_JOBS_DB /
+               --db PATH)
+  pg.py        a shared PostgreSQL store, for workers on several machines (--db postgresql://..., CROP_JOBS_DSN)
   worker.py    workers: n jobs at a time, each in a child process under its wall-clock limit (crop_engine/proc.py)
   registry.py  job kinds: names → functions ("package.module:function")
   child.py     one attempt of one job

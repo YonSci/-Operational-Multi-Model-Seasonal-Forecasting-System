@@ -1,6 +1,7 @@
 """
-The queue's storage: a small interface (Backend) and its SQLite implementation (one file, WAL; the default), with a
-stub for a shared PostgreSQL database (several machines' workers on one queue).
+The queue's storage: a small interface (Backend) and its SQLite implementation (one file, WAL; the default); the
+PostgreSQL one, for workers on several machines sharing one queue, is in pg.py (open_backend picks it for a
+postgresql:// URL).
 
 A job row:
   id, queue, kind, args (JSON), priority (higher first), dedupe_key (unique: the same work is not queued twice),
@@ -10,7 +11,7 @@ A job row:
   started_at, finished_at, heartbeat_at, result (JSON: what the job function returned, e.g. the path of its output),
   error (the last attempt's error), log_path (the last attempt's stdout and stderr, on the worker's host).
 
-Times are time.time() seconds (UTC epoch). A running job whose lease has passed belongs to a worker that died (or a
+Times are time.time() seconds (UTC epoch; PostgreSQL: the server's clock). A running job whose lease has passed belongs to a worker that died (or a
 machine that slept): the next claim puts it back in the queue (or fails it when its attempts are used up).
 """
 import json
@@ -140,8 +141,22 @@ class Backend:
         raise NotImplementedError
 
     def stop_requested(self, since=0.0):
-        """Whether a stop was requested after `since` (a worker's start: workers started later are not stopped)."""
+        """Whether a stop was requested after `since` (a worker's start, from now(): workers started later are not
+        stopped)."""
         raise NotImplementedError
+
+    # helpers with defaults
+    def now(self):
+        """The store's clock (PostgreSQL: the server's, shared by every machine)."""
+        return time.time()
+
+    def describe(self):
+        """The store, for messages (never with a password)."""
+        return type(self).__name__
+
+    def default_run_dir(self):
+        """Where a worker keeps its attempts' specs, results and logs when given none."""
+        return Path.cwd() / "jobs_runs"
 
 
 def _row(r):
@@ -177,6 +192,16 @@ class SQLiteBackend(Backend):
         if getattr(self._local, "con", None) is not None:
             self._local.con.close()
             self._local.con = None
+
+    def __repr__(self):
+        return f"SQLiteBackend({str(self.path)!r})"
+
+    def describe(self):
+        return str(self.path)
+
+    def default_run_dir(self):
+        """<queue>_runs/ beside the queue file: two queues never share job folders."""
+        return self.path.parent / f"{self.path.stem}_runs"
 
     class _Tx:
         def __init__(self, con):
@@ -387,38 +412,44 @@ class SQLiteBackend(Backend):
         return bool(r) and float(r[0]) > since
 
 
-class PostgresBackend(Backend):
-    """Not implemented yet: a shared queue for workers on several machines.
-
-    The same table and the same methods as SQLiteBackend, with:
-      - id BIGSERIAL, the times as double precision (or timestamptz with now() from the server, so the machines'
-        clocks do not matter for leases);
-      - claim as one statement: UPDATE jobs SET state='running', ... WHERE id = (SELECT id FROM jobs WHERE
-        state='queued' AND not_before <= now ORDER BY priority DESC, id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *;
-      - submit with INSERT ... ON CONFLICT (dedupe_key) DO NOTHING, then the duplicate / requeue rules;
-      - psycopg (3) with the DSN of CROP_JOBS_DSN, one connection per process.
-    Not written because nothing here can test it (no PostgreSQL server or psycopg in the environment); the CLI and
-    workers only use the Backend methods, so it slots in without other changes."""
-
-    def __init__(self, dsn):
-        raise NotImplementedError("the PostgreSQL backend is not implemented yet (see crop_engine/jobs/backend.py); "
-                                  "use the SQLite backend (--db PATH) on one machine")
-
-
 def default_db():
     """CROP_JOBS_DB, else outputs/jobs/queue.db of the checkout whose code runs (not CROP_ENGINE_BASE's: a worktree
-    run against the main checkout's data keeps its queue in the worktree)."""
+    run against the main checkout's data keeps its queue in the worktree). CROP_JOBS_DB may be a postgresql:// URL."""
     if os.environ.get("CROP_JOBS_DB"):
-        return Path(os.environ["CROP_JOBS_DB"])
+        v = os.environ["CROP_JOBS_DB"]
+        return v if _is_url(v) else Path(v)
     return Path(__file__).resolve().parents[2] / "outputs" / "jobs" / "queue.db"
 
 
+def _is_url(x):
+    return x is not None and str(x).lower().startswith(("postgresql:", "postgres:"))
+
+
 def open_backend(db=None, dsn=None):
-    """SQLite at `db` (default: default_db()), or PostgreSQL with `dsn` (or CROP_JOBS_DSN)."""
-    dsn = dsn or (None if db else os.environ.get("CROP_JOBS_DSN"))
+    """The queue's store:
+      dsn (any libpq connection string)                  -> PostgreSQL
+      db: a postgresql:// (or postgres://) URL           -> PostgreSQL (also when a caller wrapped it in a Path)
+      db: a path                                         -> SQLite
+      neither: CROP_JOBS_DSN (PostgreSQL), else default_db() (CROP_JOBS_DB, a URL or a path; else this checkout's
+      outputs/jobs/queue.db)."""
+    if dsn is None and db is not None and _is_url(db):
+        dsn = db
+    if dsn is None and db is None:
+        dsn = os.environ.get("CROP_JOBS_DSN") or None
+        if dsn is None:
+            db = default_db()
+            dsn = db if _is_url(db) else None
     if dsn:
+        from crop_engine.jobs.pg import PostgresBackend
         return PostgresBackend(dsn)
-    return SQLiteBackend(db or default_db())
+    return SQLiteBackend(db)
+
+
+def __getattr__(name):                                                   # backend.PostgresBackend, imported when asked
+    if name == "PostgresBackend":
+        from crop_engine.jobs.pg import PostgresBackend
+        return PostgresBackend
+    raise AttributeError(name)
 
 
 def host():

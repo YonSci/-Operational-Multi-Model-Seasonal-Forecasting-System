@@ -1700,16 +1700,22 @@ damage per date). Yields remain water- (and, at the levels, nitrogen-) limited.
 ## Job queue (`crop_engine/jobs/`, December 2026)
 
 A persistent queue for the engine's long runs: hindcasts and regional runs that take a night, should survive a
-stopped worker or a sleeping laptop, and may one day be shared between machines. **Not used by the daily update**:
+stopped worker or a sleeping laptop, or be shared between machines (the PostgreSQL store). **Not used by the daily update**:
 `crop_engine.run_all` still runs its steps itself, one child process at a time under `proc.run_until`; nothing in the
 nightly path imports `crop_engine.jobs`.
 
-- **Store**: one SQLite file in WAL mode (`outputs/jobs/queue.db` of the checkout whose code runs, even with
-  `CROP_ENGINE_BASE` set; `--db PATH` or `CROP_JOBS_DB`), behind a small
-  interface (`jobs/backend.py`, `Backend`). A shared PostgreSQL store for workers on several machines is a stub
-  (`PostgresBackend` raises `NotImplementedError`): nothing here can test it (no server, no psycopg). Its design is in
-  the stub's docstring: the same table, `FOR UPDATE SKIP LOCKED` claims, the server's clock for leases, the DSN from
-  `CROP_JOBS_DSN`. SQLite is for workers on one machine: it is not safe over a network share.
+- **Store**: behind a small interface (`jobs/backend.py`, `Backend`), two implementations with the same rules:
+  - **SQLite** (the default): one file in WAL mode (`outputs/jobs/queue.db` of the checkout whose code runs, even with
+    `CROP_ENGINE_BASE` set; `--db PATH` or `CROP_JOBS_DB`). For workers on one machine: not safe over a network share.
+  - **PostgreSQL** (`jobs/pg.py`, December 2026): one database shared by workers on several machines. Chosen by a URL:
+    `--db postgresql://user@host:5432/dbname` (or `--dsn` with any libpq connection string, or `CROP_JOBS_DSN`, or
+    `CROP_JOBS_DB` set to the URL). Needs psycopg 3 (`pip install "psycopg[binary]"`, optional in
+    `crop_engine/requirements.txt`). Its tables (`crop_jobs`, `crop_job_workers`, `crop_job_control`) are created on
+    first use. A claim recovers expired leases and takes the next job with `SELECT ... FOR UPDATE SKIP LOCKED` in one
+    transaction; every time stored (leases, backoffs, a stop request) is the **server's** clock, so the machines'
+    clocks need not agree. A dropped connection is reopened and the call tried again (about 30 s).
+  - Choosing: `--dsn`, else `--db` (a `postgresql://` URL or a path), else `CROP_JOBS_DSN`, else `CROP_JOBS_DB`, else
+    the default file. `crop_engine.regional --db postgresql://...` works too (its `Path(--db)` is undone).
 - **A job**: kind, JSON args, priority (higher first, then oldest), dedupe key (unique: a key already queued, running
   or done is not queued again; one that failed or was cancelled is queued again with its attempts reset), state
   (`queued`, `running`, `done`, `failed`, `cancelled`), attempts / max attempts (3), backoff (30 s, doubled at each
@@ -1726,7 +1732,8 @@ nightly path imports `crop_engine.jobs`.
   leases (default lease 120 s); a job no longer its own (cancelled, or recovered by another worker) is stopped.
   A worker that dies stops heartbeating: at the next claim, by any worker, its jobs go back to the queue after the
   backoff (or fail when their attempts are used up). The attempts' specs, results and logs are in `<queue>_runs/<job id>/`
-  beside the queue file. One BLAS thread per child (as `run_all`).
+  beside the queue file (PostgreSQL: `outputs/jobs/pg_<db>@<host>_<port>_runs/` of the worker's checkout, on the
+  worker's own machine; `--run-dir` or `CROP_JOBS_RUN_DIR` to choose). One BLAS thread per child (as `run_all`).
 - **Stopping**: `python -m crop_engine.jobs stop` (or a first Ctrl+C / SIGTERM): the running workers finish their jobs
   and exit; workers started later are not affected. A second Ctrl+C stops the children and gives their jobs back to
   the queue without counting the attempt.
@@ -1746,16 +1753,54 @@ From Python: `crop_engine.jobs.job(kind, args, dedupe_key=..., timeout_s=...)`, 
 `run_batch(jobs, n, db)` (submit, run a worker until the queue is empty, return the jobs).
 
 **Scaling out.** On one machine: more slots (`--n`) or more worker processes on the same file (each claims
-atomically). On several machines: the PostgreSQL backend (to be written: the stub above) and the same data on each
-machine (`CROP_ENGINE_BASE`); a job's outputs then go to a shared folder or are returned small enough to store as its
-result. Jobs should write their outputs atomically (a temporary file, then `os.replace`), since an attempt stopped
-at its limit, or recovered from a dead worker, is run again.
+atomically). On several machines: the PostgreSQL store.
 
-**Tests** (`tests/test_jobs.py`, synthetic jobs, about 15 s): 150 claims from four processes with no job taken twice;
-two worker processes running eight jobs each exactly once; priority order; dedupe and re-queue; retry with the backoff
-doubling; a job that always fails and one whose process dies; the time limit (a 60 s job stopped at 1 s); cancelling a
-running job; recovery of a job whose worker died, by its expired lease, both simulated and by killing a worker
-process mid-job; the CLI's `run`, `submit`, `status` and `purge`.
+1. **A server** every machine can reach (PostgreSQL 13 or later; tested with 16): a database and a role for the queue,
+   e.g. `CREATE ROLE jobs LOGIN PASSWORD '...'; CREATE DATABASE jobs OWNER jobs;`, port 5432 open to the workers'
+   machines only (`pg_hba.conf`; TLS with `?sslmode=require` across an untrusted network). The queue is small (a few
+   thousand rows): the smallest server or container will do.
+2. **The password stays out of the URL**: put it in `PGPASSWORD`, or in a pgpass file
+   (`%APPDATA%\postgresql\pgpass.conf` on Windows, `~/.pgpass` elsewhere: `host:5432:jobs:jobs:password`), and use
+   `postgresql://jobs@host:5432/jobs`. The queue's own messages mask a password (`status` prints
+   `postgresql://jobs:***@...`), but a URL on a command line is visible to the machine's other users and in shell
+   history, and other tools may print it (`crop_engine.regional` logs its `--db`).
+3. **On each machine**: the same code (a checkout of the same commit: a job's kind is a function the worker's
+   checkout imports), the venv with psycopg, then
+   ```
+   set CROP_JOBS_DSN=postgresql://jobs@dbhost:5432/jobs          (export ... on Linux; PGPASSWORD or pgpass as above)
+   python -m crop_engine.jobs worker --n 2 --queue kenya_sr_maize
+   ```
+   and submit from any of them (`python -m crop_engine.jobs submit ...`, `crop_engine.regional submit PROJECT
+   --db postgresql://...`). `status` shows every machine's workers; `stop` asks all of them to drain.
+4. **What is not shared by the queue: the data and the outputs.** The queue holds only the jobs (their args, results,
+   errors); a job's args name files by path, and its function reads its inputs and writes its outputs on the
+   machine that runs it. So every worker's machine needs **the same data at the same paths**: the same
+   `CROP_ENGINE_BASE` (the repository's data: weather, soils, the forecasts) and, for the regional runs, the project's
+   prepared weather and output folder (`outputs/regional/...`) at the path in the job's args, i.e. one shared folder
+   (a network drive mounted at the same letter or path on every machine) or a copy synced before and collected after.
+   A job that returns a path returns a path on its worker's machine. Logs stay on the worker's machine
+   (`log_path` in `show`); `purge` removes only the attempt folders it can see.
+5. Jobs should write their outputs atomically (a temporary file, then `os.replace`), since an attempt stopped at its
+   limit, or recovered from a dead worker (a machine that slept or lost the network for longer than the lease), is
+   run again, possibly on another machine.
+
+**Tests** (`tests/test_jobs.py`, synthetic jobs, about 20 s per store): 150 claims from four processes with no job
+taken twice; two worker processes running eight jobs each exactly once, and three running eighteen; priority order;
+dedupe and re-queue; retry with the backoff doubling; a job that always fails and one whose process dies; the time
+limit (a 60 s job stopped at 1 s); cancelling a running job; recovery of a job whose worker died, by its expired
+lease, both simulated and by killing a worker process mid-job; the CLI's `run`, `submit`, `status` and `purge`; the
+choice of store from `--db` and the environment, and the password's masking. Every queue test runs on both stores;
+the PostgreSQL ones only when `CROP_ENGINE_TEST_PG` gives a server (each test in its own schema, dropped after),
+and then also: no password in any output, the schema created by six openers at once, reconnecting after the server
+drops the connection, and the server's clock. A throwaway server for them:
+```
+docker run -d --rm --name jobs-pg -e POSTGRES_USER=jobs -e POSTGRES_DB=jobs -e POSTGRES_PASSWORD=throwaway \
+    -p 127.0.0.1:54329:5432 postgres:16-alpine -c shared_buffers=32MB
+set CROP_ENGINE_TEST_PG=postgresql://jobs:throwaway@127.0.0.1:54329/jobs
+python -m pytest -q crop_engine/tests/test_jobs.py          # then: docker stop jobs-pg
+```
+First run (December 2026, Windows, PostgreSQL 16 in Docker): 32 passed (13 on each store, 2 without a server, 4 on
+PostgreSQL only); by hand, 800 jobs claimed by eight processes with none taken twice (4 s).
 
 ## Testing
 

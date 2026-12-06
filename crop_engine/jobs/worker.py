@@ -48,8 +48,8 @@ class Worker:
         self.n, self.queues, self.kinds = int(n), queues, kinds
         self.lease_s, self.poll_s = float(lease_s), float(poll_s)
         self.exit_when_empty, self.max_jobs = exit_when_empty, max_jobs
-        q = Path(getattr(backend, "path", Path.cwd() / "jobs"))           # <queue>_runs/ beside the queue file: two
-        self.run_dir = Path(run_dir) if run_dir else q.parent / f"{q.stem}_runs"   # queues never share job folders
+        run_dir = run_dir or os.environ.get("CROP_JOBS_RUN_DIR")         # else SQLite: <queue>_runs/ beside the file;
+        self.run_dir = Path(run_dir) if run_dir else Path(backend.default_run_dir())   # PostgreSQL: outputs/jobs/
         self.default_timeout_s = default_timeout_s
         self.python = python or sys.executable
         self.env = env
@@ -193,7 +193,7 @@ class Worker:
             self._signals()
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.b.worker_seen(self.id, self.host, os.getpid(), self.n, ",".join(self.queues or []), "running")
-        self.t_start = time.time()
+        self.t_start = self.b.now()                                      # the store's clock, as a stop request's
         self.log(f"worker {self.id}: {self.n} slot(s), lease {self.lease_s:g} s")
         last_seen = time.time()
         try:

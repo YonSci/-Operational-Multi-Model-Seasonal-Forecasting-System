@@ -13,8 +13,11 @@ The job queue's command line (crop_engine/jobs; CROP_ENGINE.md, *Job queue*).
   python -m crop_engine.jobs stop                              # the running workers finish their jobs and exit
   python -m crop_engine.jobs run --file jobs.jsonl --n 2       # submit a batch, work it off, print the outcome
 
-The store: --db PATH (SQLite), else CROP_JOBS_DB, else outputs/jobs/queue.db of the checkout whose code runs (with
-CROP_ENGINE_BASE set too: a worktree's queue stays in the worktree).
+The store: --db PATH (SQLite) or --db postgresql://user@host:5432/dbname (PostgreSQL: workers on several machines;
+crop_engine/jobs/pg.py), or --dsn with any libpq connection string; else CROP_JOBS_DSN, else CROP_JOBS_DB (a path or
+a URL), else outputs/jobs/queue.db of the checkout whose code runs (with CROP_ENGINE_BASE set too: a worktree's queue
+stays in the worktree). Keep a PostgreSQL password out of the URL (PGPASSWORD or a pgpass file): the CLI never
+prints it, but a command line is visible to the machine's other users.
 """
 import argparse
 import datetime as dt
@@ -60,6 +63,7 @@ def table(jobs, out=print):
 def status(b, queues=None, out=print):
     counts = b.counts(queues)
     tim = b.timings(queues) if hasattr(b, "timings") else {}
+    out(f"store: {b.describe()}")
     out(f"{'queue':12} {'kind':30} " + " ".join(f"{s:>9}" for s in B.STATES) + f" {'mean s':>8} {'max s':>8}")
     tot = {s: 0 for s in B.STATES}
     for (q, k), st in sorted(counts.items()):
@@ -77,7 +81,7 @@ def status(b, queues=None, out=print):
     if ws:
         out("workers:")
         for w in ws:
-            stale = time.time() - (w["last_seen"] or 0) > 120
+            stale = b.now() - (w["last_seen"] or 0) > 120
             out(f"  {w['id']:30} {w['slots']} slot(s)  since {_t(w['started_at'])}  last seen {_t(w['last_seen'])}"
                 + ("  (not seen for 2 min: gone?)" if stale else ""))
     if any(b.stop_requested(w["started_at"] or 0) for w in ws):
@@ -88,8 +92,9 @@ def status(b, queues=None, out=print):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m crop_engine.jobs", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--db", help="the SQLite queue file (default: CROP_JOBS_DB or this checkout's outputs/jobs/queue.db)")
-    ap.add_argument("--dsn", help="a PostgreSQL DSN (or CROP_JOBS_DSN): not implemented yet")
+    ap.add_argument("--db", help="the SQLite queue file, or a postgresql:// URL (default: CROP_JOBS_DSN, CROP_JOBS_DB or "
+                                 "this checkout's outputs/jobs/queue.db)")
+    ap.add_argument("--dsn", help="a PostgreSQL connection string, URL or key=value (or CROP_JOBS_DSN)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     w = sub.add_parser("worker", help="run jobs")
@@ -101,7 +106,8 @@ def main(argv=None):
     w.add_argument("--timeout", type=float, help="time limit (s) of a job without its own")
     w.add_argument("--exit-when-empty", action="store_true", help="exit when no job is queued or running")
     w.add_argument("--max-jobs", type=int, help="exit after starting this many attempts")
-    w.add_argument("--run-dir", help="the attempts' specs, results and logs (default: <queue>_runs/ beside the queue file)")
+    w.add_argument("--run-dir", help="the attempts' specs, results and logs (default: CROP_JOBS_RUN_DIR, else <queue>_runs/ "
+                                     "beside the SQLite file, or outputs/jobs/pg_<db>@<host>_<port>_runs/ for PostgreSQL)")
 
     def job_opts(p):
         p.add_argument("--queue", default="default")
