@@ -270,6 +270,25 @@ def test_run_batch_returns_the_jobs(db):
     assert sorted(j["result"]["n"] for j in res.values()) == [0, 1]
 
 
+def test_run_batch_returns_at_a_stop_request_with_the_rest_queued(db):
+    # a stopped worker must not leave run_batch waiting for jobs nobody runs (regional runs paused for the nightly
+    # update hung there)
+    b = B.SQLiteBackend(db)
+    out = {}
+    th = threading.Thread(target=lambda: out.update(res=run_batch(
+        [job("demo.sleep", {"seconds": 1, "value": n}) for n in range(3)], n=1, backend=b, log=_quiet, poll_s=0.1)))
+    th.start()
+    for _ in range(400):
+        if any(j["state"] == "running" for j in b.list(limit=None)):
+            break
+        time.sleep(0.05)
+    b.request_stop()
+    th.join(timeout=30)
+    assert not th.is_alive()
+    states = sorted(j["state"] for j in out["res"].values())
+    assert states == ["done", "queued", "queued"]
+
+
 def test_three_worker_processes_share_one_queue_and_no_job_runs_twice(db, tmp_path):
     """Three workers (two slots each) on one queue: every job runs exactly once (its file line is written once)."""
     b = B.open_backend(db)

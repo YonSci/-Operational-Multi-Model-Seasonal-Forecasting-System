@@ -50,7 +50,8 @@ def wait(ids, db=None, backend=None, poll_s=5.0, timeout_s=None, log=None):
 
 def run_batch(jobs, n=2, db=None, backend=None, queue=None, log=None, **worker_kw):
     """Submit the jobs, run a worker with n slots on their queue until none is queued or running, and return
-    {id: job} of the batch (jobs already done are not run again: their dedupe keys)."""
+    {id: job} of the batch (jobs already done are not run again: their dedupe keys). If the worker is stopped (a stop
+    request, Ctrl+C), it returns at once: the jobs not run are still queued."""
     from crop_engine.jobs.worker import Worker
     b = backend or open_backend(db)
     got = b.submit(list(jobs))
@@ -58,4 +59,6 @@ def run_batch(jobs, n=2, db=None, backend=None, queue=None, log=None, **worker_k
     queues = [queue] if queue else sorted({j.get("queue", "default") for j in jobs}) or None
     w = Worker(b, n=n, queues=queues, exit_when_empty=True, **({"log": log} if log else {}), **worker_kw)
     w.run()
+    if w.stopped:                                                        # a stop request: the rest stays queued
+        return wait(ids, backend=b, timeout_s=0)
     return wait(ids, backend=b, poll_s=1.0, log=log)
