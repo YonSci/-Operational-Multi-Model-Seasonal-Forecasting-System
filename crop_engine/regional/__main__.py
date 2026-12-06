@@ -177,6 +177,11 @@ def main(argv=None):
     for m in modes:
         sims += PL.simulate_jobs(p, project, m, overrides, queue, years.get(m), tag)
     res = jobs.run_batch(sims, n=a.n, backend=b, queue=queue, lease_s=a.lease)
+    left = [j for j in res.values() if j["state"] in jobs.ACTIVE]
+    if left:                                                             # stopped (a stop request): resume later
+        log(f"stopped: {len(res) - len(left)}/{len(res)} simulation jobs finished, {len(left)} left in the queue; "
+            f"run the same command again to go on ({time.time() - t1:.0f} s)")
+        return 2
     bad = [j for j in res.values() if j["state"] != "done"]
     n = sum((j["result"] or {}).get("seasons", 0) for j in res.values())
     log(f"{len(res) - len(bad)}/{len(res)} simulation jobs done, {n} member seasons simulated in "

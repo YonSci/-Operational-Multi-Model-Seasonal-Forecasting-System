@@ -62,6 +62,11 @@ class Worker:
         self._stop, self._now = False, False
 
     # ── control ───────────────────────────────────────────────────────────
+    @property
+    def stopped(self):
+        """True once the worker was asked to stop (a stop request, Ctrl+C, stop())."""
+        return self._stop
+
     def stop(self, now=False):
         self._stop = True
         self._now = self._now or now
