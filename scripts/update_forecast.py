@@ -21,6 +21,11 @@ Refresh the Kenya Short Rains forecast as new observations and medium-range fore
   7. With --publish: push the refreshed data to origin/main (publish_daily.py), which redeploys the live platform
   8. Experimental crop outlook (crop_engine.run_all, CROP_ENGINE.md), then a second publish with its tab data
 
+When this PC's network drops (4 Dec 2026: no name lookups from about 20:20 to after 21:30, so every download, the
+Earth Engine steps, the seasonal crop run and both publishes failed), the steps that failed while it was down are
+run again once it is back: the downloads of step 4-5 (waiting up to NET_WAIT_DOWNLOADS min), the crop outlook's
+failed runs (NET_WAIT_CROP min) and each publish (tried again for PUBLISH_MINUTES / PUBLISH_FINAL_MINUTES).
+
 Usage:
   python scripts/update_forecast.py                 # everything, skip steps that are already current
   python scripts/update_forecast.py --force         # re-run seasonal + agro even if obs date unchanged
@@ -32,6 +37,7 @@ import datetime as dt
 import email.utils
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -76,6 +82,60 @@ def run_limited(cmd, minutes, env, **kw):
     run cannot write to it: 27-28 Nov 2026)."""
     from crop_engine import proc
     return proc.run_until(cmd, time.time() + minutes * 60, env=env, **kw)
+
+
+# The network: hosts the update needs, looked up by name (on 4 Dec 2026 every failure was a failed name lookup). The
+# network is taken as down when most of them fail, so one source's own outage does not hold the update up.
+NET_HOSTS = ("github.com", "data.ecmwf.int", "archive-api.open-meteo.com", "oauth2.googleapis.com")
+NET_WAIT_DOWNLOADS = 45     # min: waited for the network before the downloads that failed while it was down run again
+NET_WAIT_CROP = 30          # min: waited before the crop outlook, and before its failed runs run again
+PUBLISH_MINUTES = 10        # min: the first publish is tried again for this long (the crop publish carries it too)
+PUBLISH_FINAL_MINUTES = 90  # min: the last publish of the day is tried again for this long
+
+
+def net_down(hosts=NET_HOSTS):
+    """Whether the network is down: most of the hosts' names do not resolve."""
+    failed = 0
+    for h in hosts:
+        try:
+            socket.getaddrinfo(h, 443)
+        except OSError:
+            failed += 1
+    return failed > len(hosts) // 2
+
+
+def wait_network(minutes, why, hosts=NET_HOSTS, poll=60):
+    """Wait, for at most `minutes` of wall-clock time, until the network is up. True when it is (at once or later)."""
+    if not net_down(hosts):
+        return True
+    log(f"network: down ({why}); waiting up to {minutes} min")
+    end = time.time() + minutes * 60
+    while time.time() < end:
+        time.sleep(poll)
+        if not net_down(hosts):
+            log("network: back")
+            return True
+    log(f"network: still down after {minutes} min")
+    return False
+
+
+def publish(note, env, minutes):
+    """publish_daily.py, tried again until it succeeds or `minutes` have passed (each try starts afresh from
+    origin/main, so a try that failed half-way leaves nothing behind). True when published."""
+    end = time.time() + minutes * 60
+    tries = 0
+    while True:
+        tries += 1
+        if not subprocess.run([PY, str(BASE_DIR / "scripts" / "publish_daily.py"), "--note", note], check=False,
+                              env=env).returncode:
+            return True
+        left = (end - time.time()) / 60
+        if left <= 0:
+            log(f"publish: failed {tries} time(s) in {minutes} min; not published")
+            return False
+        if not (net_down() and wait_network(left, "publish failed")):
+            time.sleep(min(300, max(0, end - time.time())))
+        log("publish: trying again")
 
 
 def download(url, dest, tries=6):
@@ -267,7 +327,7 @@ def update_forecast_runs(env):
 CROP_MINUTES = 240   # the crop outlook's time limit (crop_engine.run_all --minutes)
 
 
-def update_crop_outlook(env):
+def update_crop_outlook(env, minutes=CROP_MINUTES):
     """Experimental crop outlook (crop_engine/, CROP_ENGINE.md): AquaCrop at the monitored sites for every forecast
     run → outputs/crop_engine/, and the Crop outlook tab's copy → frontend/public/tracker/data/crop/ (published). One
     process per source, so memory is released between runs. Skipped when AquaCrop is not installed; at most CROP_MINUTES;
@@ -275,19 +335,21 @@ def update_crop_outlook(env):
     import importlib.util
     if not importlib.util.find_spec("aquacrop"):
         log("crop outlook: AquaCrop not installed (pip install aquacrop); skipped")
-        return
+        return 0
     try:
         # run_all keeps CROP_MINUTES itself (it stops its own child); this outer limit is only a safety net.
         # With WOFOST beside AquaCrop each run is ~11 min (AquaCrop ~5, WOFOST ~6), ~100 min for 9 runs; a benchmark
         # rebuild adds ~20 min, and with little free memory a run can take ~26 min (9 Nov 2026: 3 runs left out at 180)
-        rc = run_limited([PY, "-m", "crop_engine.run_all", "--workers", "1", "--minutes", str(CROP_MINUTES)], CROP_MINUTES + 10,
+        rc = run_limited([PY, "-m", "crop_engine.run_all", "--workers", "1", "--minutes", str(minutes)], minutes + 10,
                          env, cwd=BASE_DIR)
         if rc is None:
-            log(f"crop outlook: took over {CROP_MINUTES + 10} min; stopped, previous results kept")
+            log(f"crop outlook: took over {minutes + 10} min; stopped, previous results kept")
         elif rc:
             log(f"crop outlook: some runs failed or were stopped (exit {rc}); their previous results kept")
+        return rc
     except OSError as exc:
         log(f"crop outlook: could not start ({exc}); previous results kept")
+        return 1
 
 
 def update_fao(env):
@@ -341,6 +403,65 @@ def stay_awake():
         log(f"stay awake: not available ({exc})")
 
 
+def fetch_live(env, no_ens, products, has_ee, obs_end):
+    """The day's network steps: the ECMWF ENS outlook, the multi-model 10-16 day forecasts, the forecast runs, the
+    real-time satellite rainfall, the cropland greenness and the Sentinel-2 index series; each keeps the previous data when it fails. Returns
+    whether the network was down after any of them (main then runs them again once it is back)."""
+    down = False
+
+    def note():
+        nonlocal down
+        down = down or net_down()
+
+    rt = str(BASE_DIR / "scripts" / "realtime_rain.py")
+    if not no_ens:
+        # a failed download (slow or unreachable data.ecmwf.int) keeps the previous run instead of stopping the update
+        if subprocess.run([PY, str(BASE_DIR / "scripts" / "fetch_ecmwf_ens.py")], env=env).returncode:
+            log("ENS: download failed, using the latest run already on disk")
+            note()
+        ens = sorted((BASE_DIR / "data" / "ecmwf_ens").glob("ens_tp_*_kenya.nc"))[-1]
+        subprocess.run([PY, str(BASE_DIR / "scripts" / "agro_onset.py"), "ens", str(ens), str(OUT_DIR)], check=True, env=env)
+
+    # Multi-model 10–16 day forecasts downloaded directly from ECMWF, NOAA, ECCC, DWD and the Met Office
+    # (00 UTC run); any model that cannot be reached is filled from Open-Meteo
+    subprocess.run([PY, str(BASE_DIR / "scripts" / "fetch_nwp_direct.py")], check=False, env=env)
+    note()
+    # forecast runs (Sub-seasonal and Medium-range views); must not stop the daily update
+    try:
+        update_forecast_runs(env)
+    except Exception as exc:
+        log(f"forecast runs: failed ({str(exc)[:160]}); previous runs kept")
+    note()
+    subprocess.run([PY, rt, "sync", "--start", f"{YEAR}-09-01", "--products", *products], check=False, env=env)
+    note()
+    subprocess.run([PY, rt, "monitor", "--since", f"{YEAR}-10-01"], check=False, env=env)
+    subprocess.run([PY, rt, "verify", "--ref", "chirps", "--periods", f"{YEAR - 1}-10-01:{YEAR - 1}-12-31",
+                    f"{YEAR}-09-01:{obs_end}"], check=False, env=env)
+
+    # cropland greenness per cell, the last 16 days against past years (Sentinel-2, Earth Engine) for My farms; at
+    # most 20 min (a request in restricted mode can hang); the previous veg.csv stays when it fails
+    if has_ee:
+        rc = run_limited([PY, str(BASE_DIR / "scripts" / "veg_anomaly.py")], 20, env)
+        if rc is None:
+            log("vegetation anomaly: Earth Engine took over 20 min; previous veg.csv kept")
+            note()
+        elif rc:
+            log(f"vegetation anomaly: failed (exit {rc}); previous veg.csv kept")
+            note()
+        # the twelve Sentinel-2 indices of each site and farm boundary file (data/farms/), view by view since 2019, for
+        # the time series of My farms and the Crop outlook tab; the first run makes the past years, later runs only
+        # the last weeks; at most 25 min of Earth Engine (it goes on the next day from where it stopped, so running
+        # it again after a network failure is safe)
+        rc = run_limited([PY, str(BASE_DIR / "scripts" / "s2_index_series.py"), "--max-minutes", "25"], 30, env)
+        if rc is None:
+            log("vegetation index series: took over 30 min; previous series kept")
+            note()
+        elif rc:
+            log(f"vegetation index series: failed (exit {rc}); previous series kept")
+            note()
+    return down
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--force", action="store_true")
@@ -380,16 +501,8 @@ def main():
         subprocess.run([PY, str(BASE_DIR / "scripts" / "track_site_inits.py"), "--all-kenya"], check=False,
                        env={**env, "LOAD_BC_DAILY": "0"})
 
-    if not a.no_ens:
-        # a failed download (slow or unreachable data.ecmwf.int) keeps the previous run instead of stopping the update
-        if subprocess.run([PY, str(BASE_DIR / "scripts" / "fetch_ecmwf_ens.py")], env=env).returncode:
-            log("ENS: download failed, using the latest run already on disk")
-        ens = sorted((BASE_DIR / "data" / "ecmwf_ens").glob("ens_tp_*_kenya.nc"))[-1]
-        subprocess.run([PY, str(BASE_DIR / "scripts" / "agro_onset.py"), "ens", str(ens), str(OUT_DIR)], check=True, env=env)
-
     # Real-time satellite rainfall (ARC2, TAMSAT, PDIR-Now; IMERG when ~/.netrc has an Earthdata login):
     # fetch missing days since 1 Sep, monitor since 1 Oct, verify against CHIRPS (final Sep + prelim Oct)
-    rt = str(BASE_DIR / "scripts" / "realtime_rain.py")
     import netrc
     try:
         has_earthdata = bool(netrc.netrc().authenticators("urs.earthdata.nasa.gov"))
@@ -404,35 +517,12 @@ def main():
                   and (os.environ.get("EE_PROJECT") or (ee_cfg / "project.txt").exists()))
     if has_ee:
         products += ["imerg_gee", "gsmap_gee"]
-    # Multi-model 10–16 day forecasts downloaded directly from ECMWF, NOAA, ECCC, DWD and the Met Office
-    # (00 UTC run); any model that cannot be reached is filled from Open-Meteo
-    subprocess.run([PY, str(BASE_DIR / "scripts" / "fetch_nwp_direct.py")], check=False, env=env)
-    # forecast runs (Sub-seasonal and Medium-range views); must not stop the daily update
-    try:
-        update_forecast_runs(env)
-    except Exception as exc:
-        log(f"forecast runs: failed ({str(exc)[:160]}); previous runs kept")
-    subprocess.run([PY, rt, "sync", "--start", f"{YEAR}-09-01", "--products", *products], check=False, env=env)
-    subprocess.run([PY, rt, "monitor", "--since", f"{YEAR}-10-01"], check=False, env=env)
-    subprocess.run([PY, rt, "verify", "--ref", "chirps", "--periods", f"{YEAR - 1}-10-01:{YEAR - 1}-12-31",
-                    f"{YEAR}-09-01:{obs_end}"], check=False, env=env)
+    # the network steps, run again once the network is back if it was down during them (4 Dec 2026)
+    trouble = fetch_live(env, a.no_ens, products, has_ee, obs_end)
+    if trouble and wait_network(NET_WAIT_DOWNLOADS, "downloads failed while it was down"):
+        log("network: running the downloads again")
+        fetch_live(env, a.no_ens, products, has_ee, obs_end)
 
-    # cropland greenness per cell, the last 16 days against past years (Sentinel-2, Earth Engine) for My farms; at
-    # most 20 min (a request in restricted mode can hang); the previous veg.csv stays when it fails
-    if has_ee:
-        rc = run_limited([PY, str(BASE_DIR / "scripts" / "veg_anomaly.py")], 20, env)
-        if rc is None:
-            log("vegetation anomaly: Earth Engine took over 20 min; previous veg.csv kept")
-        elif rc:
-            log(f"vegetation anomaly: failed (exit {rc}); previous veg.csv kept")
-        # the twelve Sentinel-2 indices of each site and farm boundary file (data/farms/), view by view since 2019, for
-        # the time series of My farms and the Crop outlook tab; the first run makes the past years, later runs only
-        # the last weeks; at most 25 min of Earth Engine (it goes on the next day from where it stopped)
-        rc = run_limited([PY, str(BASE_DIR / "scripts" / "s2_index_series.py"), "--max-minutes", "25"], 30, env)
-        if rc is None:
-            log("vegetation index series: took over 30 min; previous series kept")
-        elif rc:
-            log(f"vegetation index series: failed (exit {rc}); previous series kept")
     subprocess.run([PY, str(BASE_DIR / "scripts" / "site_report.py"), "--seasonal-dir", str(OUT_DIR)], check=True, env=env)
     subprocess.run([PY, str(BASE_DIR / "scripts" / "export_dashboard_data.py")], check=False, env=env)
     subprocess.run([PY, str(BASE_DIR / "scripts" / "build_results_report.py")], check=False, env=env)
@@ -447,11 +537,19 @@ def main():
               "observations": REGION.chirps_label, "schedule": "daily"}
     (BASE_DIR / "backend" / "data_status.json").write_text(json.dumps(status, indent=1) + "\n", encoding="utf-8")
     if a.publish:
-        subprocess.run([PY, str(BASE_DIR / "scripts" / "publish_daily.py"), "--note", f"observations to {obs_end}"],
-                       check=False, env=env)
+        publish(f"observations to {obs_end}", env, PUBLISH_MINUTES)
     # crop outlook last (it can take an hour on a busy PC): the forecasts above are already published; its tab data
-    # goes out in a second, crop-only publish
-    update_crop_outlook(env)
+    # goes out in a second, crop-only publish. It downloads weather (ERA5-Land, Open-Meteo), so it waits for the
+    # network, and the runs that failed while the network was down run again once it is back (the runs already made
+    # are skipped)
+    trouble = trouble or net_down()
+    wait_network(NET_WAIT_CROP, "the crop outlook downloads weather")
+    t0 = time.time()
+    rc = update_crop_outlook(env)
+    if rc and (trouble or net_down()) and wait_network(NET_WAIT_CROP, "crop runs failed"):
+        left = CROP_MINUTES - (time.time() - t0) / 60
+        log("crop outlook: running the failed runs again")
+        update_crop_outlook(env, max(60, int(left)))
     # crop runs for the farms saved online (My farms): the backend's queue, results posted back; skipped without the
     # batch token (FARM_BATCH_TOKEN or ~/.config/cai/farm_batch_token); at most 30 min, never stops the update
     import importlib.util as _iu
@@ -462,8 +560,7 @@ def main():
         elif rc:
             log(f"farm crop runs: failed (exit {rc})")
     if a.publish:
-        subprocess.run([PY, str(BASE_DIR / "scripts" / "publish_daily.py"), "--note", f"crop outlook, observations to {obs_end}"],
-                       check=False, env=env)
+        publish(f"crop outlook, observations to {obs_end}", env, PUBLISH_FINAL_MINUTES)
     log("update complete")
 
 
