@@ -163,8 +163,10 @@ def main(argv=None):
         return 0
     t0 = time.time()
     log(f"{p.name}: {', '.join(modes)}; queue {_db(a, p)}; out {p.out}")
+    # kinds: this one-slot worker runs the weather job only; without it, on a resumed run (simulations of the earlier
+    # run still queued) it would go on through the whole queue one job at a time
     res = jobs.run_batch([PL.prepare_job(p, project, modes, overrides, queue, years, tag)], n=1, backend=b,
-                         queue=queue, lease_s=a.lease)
+                         queue=queue, lease_s=a.lease, kinds=["regional.prepare"])
     bad = [j for j in res.values() if j["state"] != "done"]
     if bad:
         log(f"the weather was not prepared: {(bad[0]['error'] or '').strip().splitlines()[-1:]}")
