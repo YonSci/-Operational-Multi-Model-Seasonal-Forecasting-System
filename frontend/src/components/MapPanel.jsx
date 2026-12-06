@@ -1107,6 +1107,22 @@ function showFarmImage(map, image) {
     map.setPaintProperty('farm-fill', 'fill-opacity', 0)
   } catch (_) { /* the style is reloading: the effect redraws it */ }
 }
+// the colour bar of the vegetation index drawn on the farm (FarmSatellite), over the map
+function FarmIndexLegend({ lg, brd }) {
+  return (
+    <div role="group" aria-label={`${lg.name} colours`}
+         style={{pointerEvents:'auto',background:'var(--bg-surface)',border:brd,borderRadius:10,boxShadow:'0 4px 14px rgba(0,0,0,0.25)',
+                 padding:'6px 10px',width:230,maxWidth:'100%',display:'flex',flexDirection:'column',gap:3}}>
+      <div style={{fontSize:12,fontWeight:700,color:'var(--text-primary)'}}>{lg.name} on the farm
+        <span style={{fontWeight:400,color:'var(--text-secondary)'}}> ({lg.purpose.toLowerCase()})</span></div>
+      <div style={{height:10,borderRadius:3,background:`linear-gradient(90deg, ${lg.stops})`}}/>
+      <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:'var(--text-secondary)'}}>
+        <span>{lg.lo} {lg.low}</span><span>{lg.mid}</span><span>{lg.hi} {lg.high}</span>
+      </div>
+      <div style={{fontSize:11,color:'var(--text-secondary)'}}>Grey: cloud or shadow in this view</div>
+    </div>
+  )
+}
 function showFarmDraft(map, pts) {
   try {
     if (!pts.length && !map.getSource('farm-draft')) return
@@ -2045,7 +2061,7 @@ export default function MapPanel({
         {farmMode && (
           <div role="group" aria-label="Farm map" style={{position:'absolute',bottom:44,left:8,pointerEvents:'auto',background:'var(--bg-surface)',
                        border:brd,borderRadius:10,boxShadow:'0 4px 14px rgba(0,0,0,0.25)',padding:'6px 8px',display:'flex',flexDirection:'column',gap:5,
-                       maxWidth:'calc(100% - 16px)'}}>
+                       maxWidth:`calc(100% - ${farm?.image?.legend ? 262 : farmForecast ? 170 : 16}px)`}}>
             <div role="radiogroup" aria-label="Farm basemap" style={{display:'flex',flexWrap:'wrap',gap:4}}>
               {[['hybrid','Satellite + names'],['satellite','Satellite'],['topo','Topographic'],['osm','Streets']].map(([id,label])=>{
                 const active=id===basemapId
@@ -2068,12 +2084,16 @@ export default function MapPanel({
           </div>
         )}
 
-        {/* Colour legend -- bottom-right */}
-        {countryView.available && !(farmMode && !farmForecast) && (
-        <div style={{position:'absolute',bottom:8,right:8,pointerEvents:'auto'}}>
-          <Legend scale={effectiveScale} scaleId={activeLayer} season={activeSeason} opYear={opYear}/>
+        {/* Colour legends -- bottom-right: the farm's vegetation index (My farms) above the forecast layer's */}
+        <div style={{position:'absolute',bottom:8,right:8,pointerEvents:'none',display:'flex',flexDirection:'column',alignItems:'flex-end',gap:6,
+                     maxWidth:'calc(100% - 16px)'}}>
+          {farm?.image?.legend && <FarmIndexLegend lg={farm.image.legend} brd={brd}/>}
+          {countryView.available && !(farmMode && !farmForecast) && (
+            <div style={{pointerEvents:'auto'}}>
+              <Legend scale={effectiveScale} scaleId={activeLayer} season={activeSeason} opYear={opYear}/>
+            </div>
+          )}
         </div>
-        )}
 
         {/* Hover tooltip -- follows cursor over monitored farm sites and forecast grid */}
         {tooltip && (
