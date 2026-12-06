@@ -2186,9 +2186,11 @@ function RunStatusBar({ modelsData, model, health, selectedSeason, selectedInit 
       </div>
       {weather?.experimental === 'yes' && (
         <p style={{flexBasis:'100%',margin:0,padding:'6px 10px',borderRadius:6,fontSize:13,lineHeight:1.5,background:'var(--caution-bg)',color:'var(--caution-text)'}}>
-          <strong>Experimental run.</strong> {/reforecast/.test(weather.bias_correction ?? '')
-            ? 'The extended-range forecasts are bias-corrected with ECMWF’s reforecasts; ENS days 1–15 still use a provisional correction (the SEAS5 mapping for the same day).'
-            : 'The weather forecasts are bias-corrected provisionally (with the SEAS5 mapping for the same day).'} The
+          <strong>Experimental run.</strong> {/ENS reforecast/.test(weather.bias_correction ?? '')
+            ? "ECMWF ENS days 1-15 and the extended range are bias-corrected with ECMWF's extended-range reforecasts."
+            : /reforecast/.test(weather.bias_correction ?? '')
+              ? "The extended-range forecasts are bias-corrected with ECMWF's reforecasts; ENS days 1-15 use a provisional correction (the SEAS5 mapping for the same day)."
+              : 'The weather forecasts are bias-corrected provisionally (with the SEAS5 mapping for the same day).'} The
           run has not yet been tested on past seasons, so its chances can be overconfident. Read it beside the seasonal forecast alone (“Oct 01 + latest obs”).
         </p>
       )}

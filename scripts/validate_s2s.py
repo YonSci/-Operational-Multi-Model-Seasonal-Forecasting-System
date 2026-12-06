@@ -12,9 +12,12 @@ Parts (--parts, default all):
                days, leads L +/- REFC_LEAD_WINDOW, quantile-mapped to CHIRPS on the same valid days), except that the
                year being verified is left out of the mapping (leave-one-year-out). Configurations: "raw" (the
                reforecast on the 0.25 deg grid, nearest 1.5 deg cell, no correction), "bc" (the blend's reforecast
-               mapping) and "prov" (lead weeks 1-2 with the provisional SEAS5 mapping, Blender.correct, the year
-               left out where it is a SEAS5 calibration year: how ENS days 1-15 are corrected, here on the same
-               model's reforecasts).
+               mapping), "ens" (lead weeks 1-2 as ENS days 1-15 are corrected since Dec 2026, Blender.correct_ens:
+               ENS at the reforecasts' 1.5 deg points, then the reforecast mapping by lead from the run date; on the
+               reforecasts, already at those points, this is bc's mapping at leads 1-14, scored on its own so the
+               verdict names what ENS gets) and "prov" (lead weeks 1-2 with the provisional SEAS5 mapping,
+               Blender.correct, the year left out where it is a SEAS5 calibration year: how ENS days 1-15 were
+               corrected before Dec 2026, and GEFS and the medium-range models still are).
   gefs         NOAA GEFSv12 reforecasts (fetch_gefs_reforecast.py: the Wednesday run nearest 1 Nov, 2000-2019, a few
                members, 35 days) with the provisional SEAS5 mapping the blend applies to GEFS (leave-one-year-out).
   realtime     Every run of backend/forecast_runs/index.json whose input is still on disk: its joined daily rain
@@ -54,6 +57,7 @@ WINDOWS = [("1", 1, 7), ("2", 8, 14), ("3", 15, 21), ("4", 22, 28), ("5", 29, 35
            ("3-4", 15, 28), ("5-6", 29, 42)]
 RT_WINDOWS = [("d1-5", 1, 5), ("d6-10", 6, 10)] + WINDOWS[:5]          # real time: lead days from the run date
 PROV_WEEKS = 2                                                           # "prov": ENS's days 1-15 ~ lead weeks 1-2
+ENS_WEEKS = 2                                                            # "ens": ENS's days 1-15 ~ lead weeks 1-2
 CLIM_YEARS = range(1993, 2026)
 MASKS = ("kenya", "ond")
 SUMMARY = REPO / "config" / "s2s_verification.json"
@@ -251,8 +255,8 @@ def refc_one(m):
     n_lead = V.shape[2]
     near = [m2 for m2 in refc if abs((m2 - m).days) <= bs.REFC_MAX_GAP]
     n_cell = len(parent)
-    res = {"date": str(m), "near": [str(x) for x in near], "years": hyears.tolist(), "raw": [], "bc": [], "prov": [],
-           "obs": []}
+    res = {"date": str(m), "near": [str(x) for x in near], "years": hyears.tolist(), "raw": [], "bc": [], "ens": [],
+           "prov": [], "obs": []}
     t0 = time.time()
     cache = {}
     for yi, y in enumerate(hyears):
@@ -275,6 +279,10 @@ def refc_one(m):
                 bc[:, L - 1, c] = bs._build_qm_transfer(cp[~np.isnan(cp)], sp[~np.isnan(sp)])(raw[:, L - 1, c])
         res["raw"].append(window_totals(raw, WINDOWS, 1))
         res["bc"].append(window_totals(bc, WINDOWS, 1))
+        # ENS days 1-15 (Blender.correct_ens): the field at the reforecasts' 1.5 deg points (blend_subseasonal.
+        # to_points: the identity here, the reforecasts are those points), then the reforecast mapping by lead from
+        # the run date with the same pooling as bc, so its members are bc's at leads 1-14
+        res["ens"].append(window_totals(bc[:, :ENS_WEEKS * 7], WINDOWS, 1))
         if _W["prov"] is not None:
             excl = int(y) if int(y) in set(bs.CAL_YEARS.tolist()) else None
             pv = np.full_like(raw[:, :PROV_WEEKS * 7], np.nan)
@@ -287,7 +295,7 @@ def refc_one(m):
         if yi % 5 == 4:
             log(f"reforecast {m}: {yi + 1}/{len(hyears)} years ({time.time() - t0:.0f} s)")
     clim = clim_windows(_W["all_idx"], _W["all_v"], (m.month, m.day), WINDOWS)
-    for k in ("raw", "bc", "prov", "obs"):
+    for k in ("raw", "bc", "ens", "prov", "obs"):
         res[k] = np.stack(res[k]) if res[k] else None
     res["clim"] = clim
     return res
@@ -357,7 +365,7 @@ def part_reforecast(base, workers, prov, n_boot):
         per_start = [_refc_worker(j) for j in jobs]
     log(f"reforecast: corrected in {time.time() - t0:.0f} s")
     _, _, lm, masks = load_grid(base)
-    cfgs = ["raw", "bc"] + (["prov"] if prov else [])
+    cfgs = ["raw", "bc", "ens"] + (["prov"] if prov else [])
     res = score_hindcast(per_start, cfgs, masks, WINDOWS, n_boot, "reforecast")
     hy = per_start[0]["years"]
     return {"dates": [str(d) for d in dates], "years": [hy[0], hy[-1]], "n_years": len(hy), "members": 10,
@@ -785,9 +793,54 @@ def _weeks_text(weeks):
     return "weeks " + ", ".join(map(str, weeks[:-1])) + f" and {weeks[-1]}"
 
 
-def _status(good, run):
-    """verified: skill shown from lead week 1; partly verified: only at later weeks; experimental: none shown."""
-    return "verified" if run else "partly verified" if good else "experimental"
+def _status(good, weeks, proxy=False):
+    """verified: skill shown at every lead week the source forecasts (weeks); partly verified: at some of them;
+    experimental: at none. " (proxy)" when skill shown at a week rests on another configuration of the same model
+    (ECMWF ENS judged on the extended-range reforecasts)."""
+    if not good:
+        return "experimental"
+    st = "verified" if set(weeks) <= set(good) else "partly verified"
+    return st + " (proxy)" if proxy else st
+
+
+def _ecmwf_verdict(ens_good, ens_corr, ext_good, ext_corr, n_weeks, yrs):
+    """s2s-ecmwf's status, weeks and label from the skilful weeks of its ENS part (weeks 1-ENS_WEEKS, corrected with
+    ens_corr) and of its extended-range part (the later weeks, ext_corr)."""
+    good = [w for w in range(1, n_weeks + 1) if (w in ens_good if w <= ENS_WEEKS else w in ext_good)]
+    not_shown = [w for w in range(1, n_weeks + 1) if w not in good]
+    proxy = any(w <= ENS_WEEKS for w in good)
+    parts = []
+    if good:
+        parts.append(f"Rain skill shown in past seasons for {_weeks_text(good)} (ECMWF reforecasts {yrs[0]}-{yrs[1]}, "
+                     "Short Rains area" + ("; ENS weeks 1-2 judged on the extended-range reforecasts" if proxy else "") + ")")
+    ens_ns = [w for w in not_shown if w <= ENS_WEEKS]
+    ext_ns = [w for w in not_shown if w > ENS_WEEKS]
+    if ens_ns:
+        parts.append(f"not for {_weeks_text(ens_ns)} (ECMWF ENS with its {ens_corr} bias correction)")
+    if ext_ns:
+        parts.append(f"not for {_weeks_text(ext_ns)}" + (" (extended range with the provisional bias correction: not "
+                                                         "tested)" if ext_corr == "provisional" else ""))
+    if not good:
+        label = ("No rain skill shown in past seasons at any lead week: experimental." if "provisional" not in (ens_corr, ext_corr)
+                 else "No rain skill shown in past seasons with this run's bias correction (provisional: no ECMWF "
+                      "reforecasts near its date): experimental.")
+    else:
+        label = "; ".join(parts) + (": experimental there." if not_shown else ".")
+    return {"status": _status(good, range(1, n_weeks + 1), proxy), "skill_weeks": good, "label": label}
+
+
+def _ens_verdict(good, corr, yrs):
+    """mr-ecmwf_ens_median (ENS days 1-15 only) from the skilful ENS weeks with the correction corr."""
+    ens_weeks = list(range(1, ENS_WEEKS + 1))
+    if good:
+        rest = sorted(set(ens_weeks) - set(good))
+        label = (f"Rain skill shown in past seasons for {_weeks_text(good)} (ECMWF extended-range reforecasts "
+                 f"{yrs[0]}-{yrs[1]} with the {corr} bias correction, standing in for ENS: the same model, ENS itself "
+                 "not hindcast; Short Rains area)" + (f"; not for {_weeks_text(rest)}: experimental there." if rest else "."))
+    else:
+        label = (f"No rain skill shown in past seasons with its {corr} bias correction (tested on ECMWF's extended-range "
+                 "reforecasts, the same model): experimental.")
+    return {"status": _status(good, ens_weeks, proxy=True), "skill_weeks": good, "label": label}
 
 
 def source_verdicts(res):
@@ -800,48 +853,42 @@ def source_verdicts(res):
     def weeks(cfg_rows):
         return sk.skilful_leads([r for r in cfg_rows if r["week"] is not None])
 
-    bc_good, bc_run = weeks(ref["bc"]["ond"]) if ref.get("bc") else ([], 0)
-    pv_good, pv_run = weeks(ref["prov"]["ond"]) if ref.get("prov") else ([], 0)
+    bc_good, _ = weeks(ref["bc"]["ond"]) if ref.get("bc") else ([], 0)
+    pv_good, _ = weeks(ref["prov"]["ond"]) if ref.get("prov") else ([], 0)
+    # ENS days 1-15: the reforecast mapping ("ens", since Dec 2026); results made before it have only "prov"
+    has_ens = bool(ref.get("ens"))
+    ens_good = [w for w in (weeks(ref["ens"]["ond"])[0] if has_ens else pv_good) if w <= ENS_WEEKS]
+    pv_good_ens = [w for w in pv_good if w <= ENS_WEEKS]
     yrs = res.get("reforecast", {}).get("years")
     ev_ecmwf = (f"ECMWF extended-range reforecasts {yrs[0]}-{yrs[1]} ({res['reforecast']['n_years']} years, "
-                f"{len(res['reforecast']['dates'])} start dates), leave-one-year-out bias correction") if yrs else None
+                f"{len(res['reforecast']['dates'])} start dates), leave-one-year-out bias correction; weeks 1-2 stand in "
+                "for ECMWF ENS (same model, ENS not hindcast)") if yrs else None
     if ref:
-        # s2s-ecmwf: weeks 1-2 are ENS with the provisional mapping ("prov"), weeks 3-6 the extended range with the
-        # reforecast mapping ("bc"); each week is judged in the configuration the run uses there
         n_bc = max([r["week"] for r in ref["bc"]["ond"] if r["week"] is not None] or [0])
-        good = [w for w in range(1, n_bc + 1) if (w in pv_good if w <= PROV_WEEKS else w in bc_good)]
-        run = 0
-        while run + 1 in good:
-            run += 1
-        not_shown = [w for w in range(1, n_bc + 1) if w not in good]
-        parts = []
-        if good:
-            parts.append(f"Rain skill shown in past seasons for {_weeks_text(good)} (ECMWF reforecasts {yrs[0]}-{yrs[1]}, "
-                         "Short Rains area)")
-        ens_ns = [w for w in not_shown if w <= PROV_WEEKS]
-        ext_ns = [w for w in not_shown if w > PROV_WEEKS]
-        if ens_ns:
-            parts.append(f"not for {_weeks_text(ens_ns)} (ECMWF ENS with its provisional bias correction)")
-        if ext_ns:
-            parts.append(f"not for {_weeks_text(ext_ns)}")
+        ens_ref = "reforecast" if has_ens else "provisional"
+        # s2s-ecmwf: weeks 1-2 are ENS, weeks 3-6 the extended range ("bc"); each week is judged in the configuration
+        # the run uses there. "variants": the verdict of runs whose days fell back to the provisional mapping (no
+        # reforecast model-version date near the run date; ENS before Dec 2026), picked per run by
+        # s2s_skill.run_verification from the run's bias_correction
+        e_ens = {"reforecast": ens_good, "provisional": pv_good_ens}
+        e_ext = {"reforecast": bc_good, "provisional": []}     # the extended range is not tested with the provisional mapping
         out["s2s-ecmwf"] = {
-            "status": _status(good, run), "skill_weeks": good, "skilful_weeks_bc": bc_good,
-            "skilful_weeks_provisional": pv_good,
-            "label": ("; ".join(parts) + ": experimental there.") if good else
-                     "No rain skill shown in past seasons at any lead week: experimental.",
-            "evidence": ev_ecmwf}
+            **_ecmwf_verdict(e_ens[ens_ref], ens_ref, e_ext["reforecast"], "reforecast", n_bc, yrs),
+            "skilful_weeks_bc": bc_good, "skilful_weeks_ens": ens_good, "skilful_weeks_provisional": pv_good,
+            "ens_correction": ens_ref, "evidence": ev_ecmwf,
+            "variants": {k: _ecmwf_verdict(e_ens[a], a, e_ext[b], b, n_bc, yrs)
+                         for k, a, b in (("ens_provisional", "provisional", "reforecast"),
+                                         ("ext_provisional", ens_ref, "provisional"),
+                                         ("provisional", "provisional", "provisional"))}}
         out["mr-ecmwf_ens_median"] = {
-            "status": "verified (proxy)" if pv_run else "experimental", "skill_weeks": pv_good,
-            "label": (f"Rain skill shown for {_weeks_text(pv_good)} in ECMWF's extended-range reforecasts with the same "
-                      "provisional correction (same model at 1.5 deg); ENS itself not hindcast." if pv_good else
-                      "No rain skill shown in past seasons with its provisional bias correction (tested on ECMWF's "
-                      "extended-range reforecasts, the same model): experimental."),
-            "evidence": ev_ecmwf}
+            **_ens_verdict(e_ens[ens_ref], ens_ref, yrs), "ens_correction": ens_ref, "evidence": ev_ecmwf,
+            "variants": {"provisional": _ens_verdict(pv_good_ens, "provisional", yrs)}}
     if gefs:
-        g_good, g_run = weeks(gefs["prov"]["ond"])
+        g_good, _ = weeks(gefs["prov"]["ond"])
         gy, gn, gm = res["gefs"]["years"], res["gefs"]["n_years"], res["gefs"]["members"]
+        g_weeks = [r["week"] for r in gefs["prov"]["ond"] if r["week"] is not None]
         out["s2s-gefs"] = {
-            "status": _status(g_good, g_run), "skill_weeks": g_good,
+            "status": _status(g_good, g_weeks), "skill_weeks": g_good,
             "label": (f"Rain skill shown in past seasons for {_weeks_text(g_good)} (GEFSv12 reforecasts {gy[0]}-{gy[1]}, "
                       f"{gn} starts, {gm} members, Short Rains area); experimental beyond." if g_good else
                       f"No rain skill shown in GEFSv12 reforecasts {gy[0]}-{gy[1]} ({gn} starts near 1 Nov, {gm} members) "

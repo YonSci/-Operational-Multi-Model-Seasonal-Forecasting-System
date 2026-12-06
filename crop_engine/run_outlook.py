@@ -6,7 +6,7 @@ benchmark of the same crops grown in the observed weather of 1993–2025.
 
 Runs: the seasonal forecast itself (ECMWF SEAS5, Oct 01 + latest observations) and the latest run of every
 sub-seasonal and medium-range model on disk (scripts/forecast_runs.py). A run whose results were made from the same
-observations and configuration is skipped.
+observations, configuration and weather-forecast bias correction (forecast_runs.BC_SCHEME) is skipped.
 
 Second model: WOFOST 7.2 (adapters/wofost_adapter.py) grows the same members, sown on the same dates, for every
 variety with a WOFOST calibration in varieties.yaml (`wofost:`), when the run's weather has radiation, humidity and
@@ -540,6 +540,8 @@ def run_one(inp, meth, source, run, path, nwp_cache, rep_cells, varieties, rules
             out_sites[gid]["results"].setdefault(vk, {})[rk] = entry
     meta = {"id": rid, "source": source, "model_label": label, "run": f"{run}", "obs_end": f"{b.obs_end}",
             "members_kind": members, "segments": segs, "engine": ENGINE, "config_hash": chash,
+            "bc_scheme": fr.bc_scheme(source) if source in fr.SOURCES else None,
+            "bias_correction": (info or {}).get("bias_correction"),
             "second_engine": ({"engine": SECOND_ENGINE, "varieties": sorted({vk for _, vk, _ in wof})} if wof
                               else {"engine": SECOND_ENGINE, "varieties": [], "why_not": why}),
             "third_engine": ({"engine": THIRD_ENGINE, "varieties": sorted({vk for _, vk, _ in dss}), "config_hash": dhash}
@@ -646,7 +648,8 @@ def main():
         if p.exists() and not a.force:
             meta = json.loads(p.read_text(encoding="utf-8"))["meta"]
             same_dssat = not use_dssat or (meta.get("third_engine") or {}).get("config_hash") == dhash
-            if meta.get("obs_end") == f"{inp.b.obs_end}" and meta.get("config_hash") == chash and same_dssat:
+            if (meta.get("obs_end") == f"{inp.b.obs_end}" and meta.get("config_hash") == chash and same_dssat
+                    and fr.same_bc_scheme(meta, source)):
                 log(f"{rid}: already made from these observations; skipped")
                 continue
         try:

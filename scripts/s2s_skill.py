@@ -259,11 +259,32 @@ def load_verdicts(path=None):
     return d if isinstance(d, dict) else {}
 
 
-def run_verification(verdicts, source):
+def bc_variant(source, bias_correction):
+    """Which of a source's verdict variants fits a run, from the run's bias_correction text (forecast_runs metadata):
+    None for the correction the verdict is for (ENS and extended range with the reforecasts), "ens_provisional" /
+    "ext_provisional" / "provisional" when those days fell back to the provisional SEAS5 mapping (no reforecast
+    model-version date near the run date; every ENS run built before Dec 2026)."""
+    t = (bias_correction or "").lower()
+    if not t:
+        return None
+    if source == "s2s-ecmwf":
+        ens, _, ext = t.partition("extended range")
+        ens_p, ext_p = "provisional" in ens, "provisional" in ext
+        return "provisional" if ens_p and ext_p else "ens_provisional" if ens_p else "ext_provisional" if ext_p else None
+    if source == "mr-ecmwf_ens_median":
+        return "provisional" if t.startswith("provisional") else None
+    return None
+
+
+def run_verification(verdicts, source, bias_correction=None):
     """The compact verification block of one forecast run's metadata (status, lead weeks of rain with skill shown,
-    one-line label, the document), or None when the source has no verdict."""
+    one-line label, the document), or None when the source has no verdict. bias_correction: the run's own (its
+    metadata), so a run whose days fell back to the provisional mapping gets that variant's verdict (bc_variant)."""
     v = ((verdicts or {}).get("sources") or {}).get(source)
     if not v:
         return None
+    var = (v.get("variants") or {}).get(bc_variant(source, bias_correction))
+    if var:
+        v = {**v, **var}
     return {"status": v.get("status"), "skill_weeks": v.get("skill_weeks", 0), "label": v.get("label"),
             "doc": verdicts.get("doc")}

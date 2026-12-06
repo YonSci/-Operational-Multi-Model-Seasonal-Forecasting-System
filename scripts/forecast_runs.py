@@ -14,6 +14,9 @@ and every onset / cessation method run on them for the operational year.
   mr-ukmo_global_deterministic_10km   (deterministic, data/nwp/nwp_<date>.csv, 0.5°)
 Before the forecast: observed CHIRPS, then the gap days (ECMWF extended range, day 1 of the run started that day);
 after it: each SEAS5 member to 31 Dec, and its 1 Jan – 28 Feb for the Agri rules and the FAO water balance.
+Bias correction (blend_subseasonal.py): ECMWF ENS days 1–15 and the extended range with ECMWF's extended-range
+reforecasts by lead (ENS taken at their 1.5° grid points first); GEFS and the deterministic models provisionally (the
+SEAS5 mapping for the same day).
 
 Methods: Dunning (dunning_lib, 1 Sep – 31 Dec), Agri rules 1–3 (onset_rules.py, 15 Aug – 28 Feb) and the FAO water
 balance (fao_water_balance.py: agricultural, rainfall and crop-water definitions; CHIRPS v3 and ERA5-Land ET0 to
@@ -26,7 +29,7 @@ Output, one small file per run:
                                                   "<method>|<var>|probs" (3, lat, lon), float16; "__meta__" JSON
   backend/forecast_runs/index.json                every run: source, kind, model, run date, rainfall sources
   frontend/public/tracker/data/nwp_runs/          each medium-range run's daily rain (0.5°) for the rainfall maps
-A run already built from the same observations is skipped.
+A run already built from the same observations and bias-correction scheme (BC_SCHEME) is skipped.
 
 Usage:
   python scripts/forecast_runs.py                    # the latest run of every source, and any run on disk not yet built
@@ -70,6 +73,18 @@ SOURCES = {
 # in every member (no near-term spread; the spread comes from the observations and SEAS5 only)
 ENSEMBLE_SOURCES = {"s2s-ecmwf", "s2s-gefs", "mr-ecmwf_ens_median"}
 members_kind = lambda source: "ensemble" if source in ENSEMBLE_SOURCES else "deterministic, repeated in every member"  # noqa: E731
+# The bias-correction scheme of each source's forecast days, saved in every run's metadata ("bc_scheme"): a run saved
+# with another scheme is rebuilt even from the same observations (built() here, crop_engine.run_outlook). Change a
+# source's tag whenever its correction changes. DEFAULT_BC_SCHEME: the sources not listed (GEFS and the deterministic
+# models: provisional), and every run saved before the tag existed (ENS days 1-15 then also provisional).
+DEFAULT_BC_SCHEME = "provisional"
+BC_SCHEME = {"s2s-ecmwf": "ens-reforecast-1", "mr-ecmwf_ens_median": "ens-reforecast-1"}       # since 6 Dec 2026
+bc_scheme = lambda source: BC_SCHEME.get(source, DEFAULT_BC_SCHEME)  # noqa: E731
+
+
+def same_bc_scheme(meta, source):
+    """Whether a saved run (its metadata) was built with the source's current bias-correction scheme."""
+    return source not in SOURCES or meta.get("bc_scheme", DEFAULT_BC_SCHEME) == bc_scheme(source)
 
 
 def log(m):
@@ -226,7 +241,7 @@ def joined_rain(b, source, run, path, nwp_cache):
 def save(source, run, info, segs, results, extra=None):
     kind, label = SOURCES[source]
     meta = {"source": source, "kind": kind, "model_label": label, "run": str(run), "obs_end": info["obs_end"],
-            "segments": segs, "bias_correction": info.get("bias_correction"),
+            "segments": segs, "bias_correction": info.get("bias_correction"), "bc_scheme": bc_scheme(source),
             "created": dt.datetime.now().astimezone().isoformat(timespec="minutes"), **(extra or {})}
     arrays = {}
     for mk, vs in results.items():
@@ -252,7 +267,7 @@ def write_index():
             continue
         runs.append({**{k: meta[k] for k in ("source", "kind", "run", "obs_end", "segments", "bias_correction", "created")},
                      "model_label": SOURCES[meta["source"]][1], "members": members_kind(meta["source"]), "file": p.name})
-        ver = s2s_skill.run_verification(verdicts, meta["source"])
+        ver = s2s_skill.run_verification(verdicts, meta["source"], meta.get("bias_correction"))
         if ver:
             runs[-1]["verification"] = ver
     runs.sort(key=lambda r: (r["kind"], r["source"], r["run"]))
@@ -284,11 +299,13 @@ def write_nwp_runs(dates):
 
 
 def built(source, run, obs_end):
+    """Whether the run is on disk, built from the same observations with the source's current bias correction."""
     p = OUT / f"{source}_{run:%Y%m%d}.npz"
     if not p.exists():
         return False
     with np.load(p) as z:
-        return json.loads(str(z["__meta__"])).get("obs_end") == str(obs_end)
+        meta = json.loads(str(z["__meta__"]))
+    return meta.get("obs_end") == str(obs_end) and same_bc_scheme(meta, source)
 
 
 def candidates(all_runs, dates):

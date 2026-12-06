@@ -146,24 +146,72 @@ def _row(week, lo, n=20):
     return {"week": week, "window": str(week), "n_years": n, "scores": {"rpss": {"value": lo + 0.02, "lo": lo, "hi": lo + 0.1}}}
 
 
+def _res(bc, ens=None, prov=None):
+    cfg = {"bc": {"ond": bc}}
+    if ens is not None:
+        cfg["ens"] = {"ond": ens}
+    if prov is not None:
+        cfg["prov"] = {"ond": prov}
+    return {"reforecast": {"years": [2006, 2025], "n_years": 20, "dates": ["2026-10-01"] * 7, "configs": cfg}}
+
+
 def test_source_verdicts_judge_each_week_in_the_configuration_the_run_uses_there():
     import validate_s2s as vs
-    res = {"reforecast": {"years": [2006, 2025], "n_years": 20, "dates": ["2026-10-01"] * 7,
-                          "configs": {"bc": {"ond": [_row(1, 0.2), _row(2, 0.05), _row(3, 0.01), _row(4, -0.02)]},
-                                      "prov": {"ond": [_row(1, 0.1), _row(2, -0.01)]}}}}
+    bc = [_row(1, 0.2), _row(2, 0.05), _row(3, 0.01), _row(4, -0.02)]
+    # ENS days 1-15 with the reforecast mapping ("ens"): weeks 1-2 judged on it, the provisional mapping only kept
+    res = _res(bc, ens=[_row(1, 0.1), _row(2, -0.01)], prov=[_row(1, -0.1), _row(2, -0.1)])
     v = vs.source_verdicts(res)
     e = v["s2s-ecmwf"]
-    assert e["skill_weeks"] == [1, 3] and e["status"] == "verified"           # week 2 is ENS: judged on "prov"
-    assert "weeks 1 and 3" in e["label"] and "not for week 2 (ECMWF ENS" in e["label"]
-    assert v["mr-ecmwf_ens_median"]["skill_weeks"] == [1] and v["mr-ecmwf_ens_median"]["status"] == "verified (proxy)"
+    assert e["skill_weeks"] == [1, 3] and e["status"] == "partly verified (proxy)"    # week 4 not skilful
+    assert e["ens_correction"] == "reforecast" and e["skilful_weeks_ens"] == [1] and e["skilful_weeks_provisional"] == []
+    assert "weeks 1 and 3" in e["label"] and "not for week 2 (ECMWF ENS with its reforecast bias correction)" in e["label"]
+    m = v["mr-ecmwf_ens_median"]
+    assert m["skill_weeks"] == [1] and m["status"] == "partly verified (proxy)" and "not for week 2" in m["label"]
     assert v["s2s-gefs"]["status"] == "experimental" and v["mr-gfs_global"]["status"] == "experimental"
-    for x in v.values():                                                # the labels go into the .jsx pages' data
-        assert x["label"].isascii()
-    res["reforecast"]["configs"]["prov"]["ond"] = [_row(1, -0.1), _row(2, -0.01)]
-    e = vs.source_verdicts(res)["s2s-ecmwf"]
-    assert e["skill_weeks"] == [3] and e["status"] == "partly verified"
-    assert vs.source_verdicts(res)["mr-ecmwf_ens_median"]["status"] == "experimental"
+    # every week skilful in the configuration the run uses: verified (a proxy where ENS's weeks rest on the reforecasts)
+    v = vs.source_verdicts(_res([_row(w, 0.05) for w in (1, 2, 3, 4)], ens=[_row(1, 0.1), _row(2, 0.1)]))
+    assert v["s2s-ecmwf"]["status"] == "verified (proxy)" and v["mr-ecmwf_ens_median"]["status"] == "verified (proxy)"
+    assert v["s2s-ecmwf"]["label"].endswith("judged on the extended-range reforecasts).")
+    # results made before the "ens" configuration: ENS judged on the provisional mapping, as it was then corrected
+    v = vs.source_verdicts(_res(bc, prov=[_row(1, -0.1), _row(2, -0.01)]))
+    e = v["s2s-ecmwf"]
+    assert e["skill_weeks"] == [3] and e["status"] == "partly verified" and e["ens_correction"] == "provisional"
+    assert "(ECMWF ENS with its provisional bias correction)" in e["label"]
+    assert v["mr-ecmwf_ens_median"]["status"] == "experimental"
     assert vs._weeks_text([1, 2, 3]) == "weeks 1-3" and vs._weeks_text([3]) == "week 3"
+
+
+def test_source_verdicts_carry_the_variants_of_runs_corrected_provisionally():
+    import validate_s2s as vs
+    res = _res([_row(1, 0.1), _row(2, 0.1), _row(3, 0.02), _row(4, -0.05)], ens=[_row(1, 0.1), _row(2, 0.1)],
+               prov=[_row(1, -0.1), _row(2, -0.05)])
+    v = vs.source_verdicts(res)
+    e, m = v["s2s-ecmwf"], v["mr-ecmwf_ens_median"]
+    assert e["skill_weeks"] == [1, 2, 3] and e["status"] == "partly verified (proxy)"
+    assert e["label"].startswith("Rain skill shown in past seasons for weeks 1-3")
+    var = e["variants"]
+    assert var["ens_provisional"]["skill_weeks"] == [3] and var["ens_provisional"]["status"] == "partly verified"
+    assert var["ext_provisional"]["skill_weeks"] == [1, 2] and "not tested" in var["ext_provisional"]["label"]
+    assert var["provisional"]["status"] == "experimental" and var["provisional"]["skill_weeks"] == []
+    assert m["status"] == "verified (proxy)" and m["variants"]["provisional"]["status"] == "experimental"
+    for x in [*v.values(), *var.values(), *m["variants"].values()]:     # the labels go into the .jsx pages' data
+        assert x["label"].isascii()
+    # each run gets the variant of its own correction (its bias_correction text, forecast_runs metadata)
+    d = {"doc": "S2S_VALIDATION.md", "sources": v}
+    new = ("ENS: reforecast (ECMWF extended-range reforecasts by lead, ENS at their 1.5 deg grid points; 2 model-version "
+           "dates within 7 days); extended range: reforecast (7 reforecast model-version dates on disk)")
+    old = ("ENS: provisional (SEAS5 October-start quantile mapping for the same valid day); extended range: reforecast "
+           "(7 reforecast model-version dates on disk)")
+    late = ("ENS: provisional (SEAS5 October-start quantile mapping for the same valid day; no reforecasts near the run "
+            "date); extended range: provisional (7 reforecast model-version dates on disk)")
+    assert sk.run_verification(d, "s2s-ecmwf", new)["skill_weeks"] == [1, 2, 3]
+    assert sk.run_verification(d, "s2s-ecmwf", old)["skill_weeks"] == [3]
+    assert sk.run_verification(d, "s2s-ecmwf", late)["status"] == "experimental"
+    assert sk.run_verification(d, "s2s-ecmwf")["skill_weeks"] == [1, 2, 3]
+    assert sk.run_verification(d, "mr-ecmwf_ens_median", "provisional (SEAS5 October-start quantile mapping)")["status"] == "experimental"
+    assert sk.run_verification(d, "mr-ecmwf_ens_median", "reforecast (ECMWF extended-range ...)")["status"] == "verified (proxy)"
+    assert sk.bc_variant("s2s-gefs", "provisional (SEAS5 ...)") is None
+    assert set(sk.run_verification(d, "s2s-ecmwf", old)) == {"status", "skill_weeks", "label", "doc"}
 
 
 def test_crop_verdict_rules():
@@ -201,6 +249,9 @@ def test_verdict_readers_are_safe_without_the_file(tmp_path):
     assert sk.run_verification(d, "s2s-gefs") is None and sk.run_verification({}, "s2s-ecmwf") is None
 
 
+STATUSES = ("verified", "partly verified", "verified (proxy)", "partly verified (proxy)", "experimental")
+
+
 def test_committed_verdicts_are_ascii_and_well_formed():
     from pathlib import Path
     p = Path(sk.__file__).resolve().parent.parent / "config" / "s2s_verification.json"
@@ -210,7 +261,9 @@ def test_committed_verdicts_are_ascii_and_well_formed():
     assert all(b < 128 for b in raw)
     d = json.loads(raw)
     for s, v in d["sources"].items():
-        assert v["status"] in ("verified", "partly verified", "verified (proxy)", "experimental") and v["label"]
+        assert v["status"] in STATUSES and v["label"]
+        for x in (v.get("variants") or {}).values():
+            assert x["status"] in STATUSES and x["label"]
 
 
 def test_crop_skill_json_carries_the_verdicts_and_works_without_them(tmp_path, monkeypatch):
@@ -239,3 +292,109 @@ def test_a_forecast_that_does_not_vary_ranks_nothing():
     import validate_s2s as vs
     assert vs.spearman([1, 1, 1, 1], [1, 2, 3, 4]) == 0.0
     assert np.isnan(vs.spearman([1, 2, 3, 4], [0, 0, 0, 0]))
+
+
+# -- the blend: ECMWF ENS days 1-15 with the reforecast mapping (blend_subseasonal.Blender) ---------------------------
+def _blender(tmp_path, run, refc_date):
+    """A Blender on a 2 x 2 cell grid around (0, 37.5) without data on disk: CHIRPS U(1, 20) mm every day, the
+    reforecasts of refc_date exactly twice the CHIRPS of their valid day (so their mapping halves the rain), an ENS run
+    started on `run` whose rain rises to the north-east, an extended-range run the day before."""
+    import datetime as dt
+    import xarray as xr
+    import blend_subseasonal as bs
+    b = object.__new__(bs.Blender)
+    b.lat, b.lon = np.array([-0.125, 0.125]), np.array([37.375, 37.625])
+    b.lm = np.ones((2, 2), bool)
+    b.year, b.win0, b.last, b.lead0 = 2026, dt.date(2026, 9, 1), dt.date(2026, 12, 31), dt.date(2026, 10, 1)
+    b.obs_end = run - dt.timedelta(days=1)
+    b.seas = np.ones((bs.N_MEMBERS, 122, 2, 2), np.float32)
+    b.raw, b.qm = None, {}
+    b.bc_used, b.ens_bc_used = {"reforecast": 0, "provisional": 0}, {"reforecast": 0, "provisional": 0}
+    rng = np.random.default_rng(0)
+    days = [dt.date(y, 9, 1) + dt.timedelta(days=k) for y in range(2006, 2026) for k in range(122)]
+    b.c_idx = {d: i for i, d in enumerate(days)}
+    b.c_val = np.repeat(rng.uniform(1, 20, len(days)).astype(np.float32)[:, None, None], 2, 1).repeat(2, 2)
+    hy = np.arange(2006, 2026)
+    v = np.empty((len(hy), 3, 46, 2, 2), np.float32)
+    for i, y in enumerate(hy):
+        start = dt.date(int(y), refc_date.month, refc_date.day)
+        for L in range(46):
+            v[i, :, L] = 2 * b.c_val[b.c_idx[start + dt.timedelta(days=L)]]
+    b.refc = {refc_date: (hy, v)}
+    b.refc_grid = (np.array([1.5, 0.0, -1.5]), np.array([36.0, 37.5, 39.0]))
+    calls = []
+    b.correct = lambda field, d: (calls.append(d), np.full_like(field, -1.0))[1]       # provisional: marks its days
+    b.need = lambda last_day: None                                    # (the SEAS5 hindcasts it would load)
+    elat, elon = np.arange(-0.875, 0.9, 0.25), np.arange(36.875, 38.2, 0.25)
+    t = [run + dt.timedelta(days=k) for k in range(15)]
+    f = 6 + 4 * (elat[:, None] + 0.875) + 2 * (elon[None] - 36.875)                  # mm/day, 6 to 17
+    ens = xr.DataArray(np.broadcast_to(f, (30, 15, *f.shape)).astype(np.float32), dims=("member", "time", "lat", "lon"),
+                       coords={"member": np.arange(1, 31), "time": [np.datetime64(d) for d in t], "lat": elat, "lon": elon})
+    ens_path = tmp_path / f"ens_tp_{run:%Y%m%d}00_kenya.nc"
+    ens.to_dataset(name="precip").to_netcdf(ens_path)
+    ext_init = run - dt.timedelta(days=1)
+    xt = [ext_init + dt.timedelta(days=k) for k in range(46)]
+    glat, glon = b.refc_grid
+    ext = xr.DataArray(np.full((101, 46, 3, 3), 8.0, np.float32), dims=("member", "time", "lat", "lon"),
+                       coords={"member": np.arange(101), "time": [np.datetime64(d) for d in xt], "lat": glat, "lon": glon})
+    ext_path = tmp_path / f"ext_tp_{ext_init:%Y%m%d}_kenya.nc"
+    ext.to_dataset(name="precip").to_netcdf(ext_path)
+    b.ext_by_init = {ext_init: str(ext_path)}
+    at_point = 6 + 4 * 0.875 + 2 * (37.5 - 36.875)            # ENS at the 1.5 deg point (0, 37.5), bilinear: 10.75
+    return b, ens_path, ext_path, calls, at_point, f
+
+
+def test_ens_days_get_the_reforecast_mapping_at_the_reforecasts_grid_points(tmp_path):
+    import datetime as dt
+    run = dt.date(2026, 11, 3)
+    b, ens_path, ext_path, calls, at_point, f = _blender(tmp_path, run, dt.date(2026, 11, 1))
+    for method in ("ens_only", "ecmwf"):
+        out = b.ens_only(ens_path) if method == "ens_only" else b.ecmwf(str(ens_path), str(ext_path))
+        P, info = out[0], out[1]
+        ens = P[:, b.day(run):b.day(run) + 15]
+        assert not calls                                                  # never the provisional mapping
+        assert info["ens_days_bc"] == {"reforecast": 15, "provisional": 0}
+        assert info["bias_correction"].startswith("ENS: reforecast" if method == "ecmwf" else "reforecast")
+        # every 0.25 deg cell takes ENS at its nearest 1.5 deg point (not its own 0.25 deg value), halved
+        np.testing.assert_allclose(ens, at_point / 2, rtol=0.03)
+        assert np.ptp(f) > 5                                              # the 0.25 deg field itself varies
+    assert out[2]["bias_correction"] == "ENS reforecast; extended range reforecast"
+
+
+def test_ens_days_fall_back_to_the_provisional_mapping_without_reforecasts_near_the_run(tmp_path, capsys):
+    import datetime as dt
+    run = dt.date(2026, 12, 5)                                            # 34 days after the only reforecast date
+    b, ens_path, ext_path, calls, _, f = _blender(tmp_path, run, dt.date(2026, 11, 1))
+    P, info = b.ens_only(ens_path)[:2]
+    assert len(calls) == len(b.season_days([run + dt.timedelta(days=k) for k in range(15)]))
+    assert info["ens_days_bc"]["reforecast"] == 0 and info["bias_correction"].startswith("provisional")
+    assert (P[:, b.day(run)] == -1).all()
+    assert "corrected provisionally" in capsys.readouterr().out
+
+
+def test_to_points_takes_the_value_at_the_coarse_points():
+    import xarray as xr
+    import blend_subseasonal as bs
+    lat, lon = np.arange(-0.875, 0.9, 0.25), np.arange(36.875, 38.2, 0.25)
+    da = xr.DataArray(lat[:, None] * 10 + lon[None], dims=("lat", "lon"), coords={"lat": lat, "lon": lon})
+    c = bs.to_points(da, np.array([1.5, 0.0, -1.5]), np.array([36.0, 37.5, 39.0]))
+    assert float(c.sel(lat=0.0, lon=37.5)) == pytest.approx(37.5)                      # the mean of the four around
+    assert float(c.sel(lat=1.5, lon=37.5)) == pytest.approx(8.75 + 37.5, abs=0.13)     # within half a cell: nearest
+    assert np.isnan(float(c.sel(lat=1.5, lon=39.0))) and np.isnan(float(c.sel(lat=-1.5, lon=36.0)))   # further out
+
+
+def test_forecast_runs_rebuild_runs_made_with_another_bias_correction():
+    import forecast_runs as fr
+    assert fr.bc_scheme("s2s-ecmwf") != fr.DEFAULT_BC_SCHEME and fr.bc_scheme("mr-ecmwf_ens_median") != fr.DEFAULT_BC_SCHEME
+    assert not fr.same_bc_scheme({"obs_end": "2026-11-30"}, "s2s-ecmwf")             # built before: ENS provisional
+    assert fr.same_bc_scheme({"bc_scheme": fr.bc_scheme("s2s-ecmwf")}, "s2s-ecmwf")
+    assert fr.same_bc_scheme({}, "s2s-gefs") and fr.same_bc_scheme({}, "mr-gfs_global")   # unchanged sources
+    assert fr.same_bc_scheme({}, "seasonal")
+
+
+def test_crop_runs_made_before_the_change_get_the_provisional_variant():
+    from crop_engine import dashboard
+    assert sk.bc_variant("s2s-ecmwf", dashboard._run_bias_correction({"source": "s2s-ecmwf"})) == "ens_provisional"
+    assert sk.bc_variant("mr-ecmwf_ens_median", dashboard._run_bias_correction({})) == "provisional"
+    new = {"bc_scheme": "ens-reforecast-1", "bias_correction": "ENS: reforecast (...); extended range: reforecast (...)"}
+    assert sk.bc_variant("s2s-ecmwf", dashboard._run_bias_correction(new)) is None

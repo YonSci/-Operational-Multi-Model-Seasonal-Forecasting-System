@@ -10,17 +10,26 @@ small): `forecast_runs.py` puts each source's verdict in `backend/forecast_runs/
 Forecast tab's Sub-seasonal / Medium-range view and the Crop outlook tab show the label beside the Experimental notes.
 Without the file every reader works as before.
 
-Made 5 Dec 2026, CHIRPS to 30 Nov 2026.
+Made 5 Dec 2026, CHIRPS to 30 Nov 2026. Updated 6 Dec 2026: ECMWF ENS days 1-15 (s2s-ecmwf, mr-ecmwf_ens_median)
+are now bias-corrected with the extended-range reforecasts, as the extended range is (`ens` below), and their
+verdicts follow; the real-time scores are still those of the runs made with the earlier provisional correction.
 
 ## Verdicts
 
 | Source (forecast run) | Status | Rain skill shown (Short Rains area) | Evidence |
 |---|---|---|---|
-| `s2s-ecmwf` ECMWF ENS + extended range | partly verified | week 3 (and the fortnight weeks 3-4); not weeks 1-2 (ENS with its provisional correction), not weeks 4-6 | ECMWF extended-range reforecasts 2006-2025, 7 starts, leave-one-year-out |
+| `s2s-ecmwf` ECMWF ENS + extended range | partly verified (proxy) | weeks 1-3 (and the fortnight weeks 3-4); weeks 1-2 (ENS with the reforecast correction) judged on the extended-range reforecasts; not weeks 4-6 | ECMWF extended-range reforecasts 2006-2025, 7 starts, leave-one-year-out |
 | `s2s-gefs` NOAA GEFS 35-day | experimental | none | GEFSv12 reforecasts 2000-2019, 20 starts near 1 Nov, 5 members |
-| `mr-ecmwf_ens_median` ECMWF ENS | experimental | none (weeks 1-2 with its provisional correction, on the same model's reforecasts) | as s2s-ecmwf (proxy) |
+| `mr-ecmwf_ens_median` ECMWF ENS | verified (proxy) | weeks 1-2 (with the reforecast correction, on the same model's extended-range reforecasts) | as s2s-ecmwf (proxy) |
 | `mr-ecmwf_ifs025`, `mr-gfs_global`, `mr-gem_global`, `mr-icon_global`, `mr-ukmo_global_deterministic_10km` | experimental | none tested (no reforecasts) | this season's runs only |
 | Crop outlook of `s2s-ecmwf` (AquaCrop, rule 1) | per site, crop and start (below) | the 46-day rain adds skill over the observations alone in 8 of 36 cells (Genco Tana River 5 of 6) | crop hindcast with the ECMWF reforecasts 2006-2025 |
+
+A run whose days were corrected provisionally gets the verdict of that correction (`variants` in
+`config/s2s_verification.json`, picked per run from its `bias_correction` by `s2s_skill.run_verification`): the runs
+built before 6 Dec 2026 (ENS provisional: s2s-ecmwf partly verified, week 3; mr-ecmwf_ens_median experimental) and any
+run with no reforecast model-version date within 7 days of its date (the dates on disk, 1 Oct - 17 Nov, cover runs of
+24 Sep - 24 Nov; later runs, such as those of December 2026, are corrected provisionally throughout and are
+experimental).
 
 Key results:
 - **The reforecast bias correction is what makes the extended range skilful.** Corrected as the blend corrects it
@@ -29,11 +38,13 @@ Key results:
   climatology (RPSS 0.00, -0.03, -0.07), although the CRPSS stays above 0 to week 4 and in weeks 5-6. Raw, the same
   forecasts discriminate as well (ROC area 0.78 week 1) but are worse than climatology from week 3 (RPSS -0.13 to
   -0.17): their amounts are biased and their spread too narrow.
-- **The provisional correction used for ECMWF ENS days 1-15 (and for GEFS and the medium-range models) shows no skill
-  over climatology.** Applied to the same reforecasts' weeks 1-2, the SEAS5 mapping gives RPSS 0.07 (-0.04 to 0.17)
-  and 0.02 (-0.08 to 0.11) and CRPSS 0.00, against 0.17 and 0.17 with the reforecast mapping: the run's weeks 1-2
-  (ENS) are therefore not verified, while its week 3 (extended range) is. Correcting ENS with the extended-range
-  reforecasts (leads 1-15) is the obvious change; it is not made here (it would change the operational runs).
+- **ECMWF ENS days 1-15 now take the reforecast mapping, which is skilful in weeks 1-2; the provisional correction
+  they had before shows no skill.** Applied to the same reforecasts' weeks 1-2, the SEAS5 mapping (`prov`) gives RPSS
+  0.07 (-0.04 to 0.17) and 0.02 (-0.08 to 0.11) and CRPSS 0.00; the reforecast mapping as ENS now gets it (`ens`:
+  leads 1-15 with the extended-range reforecasts, ENS first taken at their 1.5 deg grid points) gives RPSS 0.17 (0.06
+  to 0.26) and 0.17 (0.10 to 0.24) and CRPSS 0.22 and 0.19. With it, s2s-ecmwf has skill shown in weeks 1-3 and
+  mr-ecmwf_ens_median in weeks 1-2, both on the extended-range reforecasts standing in for ENS (proxy). GEFS and the
+  deterministic medium-range models keep the provisional mapping.
 - **GEFS**: no lead week is skilful, raw or with the provisional correction (week 2 RPSS 0.07, -0.06 to 0.20; week 3
   worse than climatology). With 5 members the tercile probabilities are coarse, which lowers the RPSS (the CRPSS is
   not affected and is not skilful either).
@@ -70,14 +81,24 @@ Raw (no correction):
 | 5 | not skilful (worse) | -0.14 (-0.21 to -0.07) | -0.04 (-0.08 to 0.00) | 0.57 (0.54 to 0.61) | 0.62 (0.59 to 0.65) | 0.48 (0.28 to 0.57) | 0.357 | 20 / 105980 |
 | 6 | not skilful (worse) | -0.15 (-0.21 to -0.08) | -0.04 (-0.08 to 0.00) | 0.57 (0.54 to 0.60) | 0.60 (0.57 to 0.63) | 0.46 (0.27 to 0.57) | 0.311 | 20 / 105980 |
 
-Weeks 1-2 with the provisional correction (`prov`, the SEAS5 mapping ENS, GEFS and the medium-range models get):
+Weeks 1-2 as ENS days 1-15 are corrected since 6 Dec 2026 (`ens`: ENS at the reforecasts' 1.5 deg points, then the
+reforecast mapping by lead from the run date; on the reforecasts, already at those points, the members are `bc`'s at
+leads 1-14, so the scores are `bc`'s):
+
+| Lead | Verdict | RPSS | CRPSS | ROC below | ROC above | Corr. area mean | Rel. slope above | n |
+|---|---|---|---|---|---|---|---|---|
+| 1 | skilful | 0.17 (0.06 to 0.26) | 0.22 (0.15 to 0.28) | 0.78 (0.74 to 0.81) | 0.82 (0.79 to 0.85) | 0.88 (0.83 to 0.92) | 0.753 | 20 / 105980 |
+| 2 | skilful | 0.17 (0.10 to 0.24) | 0.19 (0.13 to 0.25) | 0.75 (0.71 to 0.78) | 0.79 (0.75 to 0.81) | 0.76 (0.64 to 0.84) | 0.797 | 20 / 105980 |
+
+Weeks 1-2 with the provisional correction (`prov`, the SEAS5 mapping ENS had before 6 Dec 2026 and GEFS and the
+medium-range models still get):
 
 | Lead | Verdict | RPSS | CRPSS | ROC below | ROC above | Corr. area mean | Rel. slope above | n |
 |---|---|---|---|---|---|---|---|---|
 | 1 | not skilful | 0.07 (-0.04 to 0.17) | -0.00 (-0.14 to 0.11) | 0.75 (0.71 to 0.79) | 0.79 (0.76 to 0.82) | 0.88 (0.81 to 0.92) | 0.613 | 20 / 105980 |
 | 2 | not skilful | 0.02 (-0.08 to 0.11) | -0.01 (-0.15 to 0.11) | 0.71 (0.67 to 0.74) | 0.75 (0.71 to 0.78) | 0.79 (0.68 to 0.87) | 0.579 | 20 / 105980 |
 
-All three configurations are overconfident (reliability slopes 0.3-0.8 < 1); the reforecast mapping is the least
+All the configurations are overconfident (reliability slopes 0.3-0.8 < 1); the reforecast mapping is the least
 (0.75-0.80 in weeks 1-2).
 
 ### NOAA GEFSv12 (reforecasts 2000-2019), Short Rains mask
@@ -141,7 +162,9 @@ error in days of the members' median onset):
 Reading: this season the ECMWF-based runs (s2s-ecmwf, mr-ecmwf_ens_median) beat their parent SEAS5 run at every
 window (CRPSS vs parent 0.07 to 0.26; lower bound above 0 from days 6-10) and in onset timing, consistent with the
 reforecast evidence for the extended range. Their week 1-2 scores are better here than the reforecast proxy of
-ENS's provisional correction suggests; one season cannot settle that. The deterministic models discriminate wet
+ENS's provisional correction suggests; one season cannot settle that. These runs had ENS's provisional correction;
+the real-time part was not rerun with the reforecast correction (rerun it at the end of the season: the December runs
+fall outside the reforecast dates and keep the provisional correction anyway). The deterministic models discriminate wet
 from dry (ROC 0.76-0.82) but, as one forecast copied into all 25 members, have no spread and score far worse than
 climatology and the parent in CRPS; only ICON and UKMO come close to the parent's onset timing. GEFS has only 5
 scorable runs (2 calendar weeks, late November): its high scores and low ROC come from too few cases to read.
@@ -178,9 +201,9 @@ weather, not measured yields.
 
 | Configuration | Produced by | Days from the run date | Bias correction | Members | Tested here |
 |---|---|---|---|---|---|
-| s2s-ecmwf | `forecast_runs.py`, `Blender.ecmwf` | ENS days 1-15, then extended range to day 46, then SEAS5 | ENS provisional; extended range by reforecast | ENS k; 25 of 100 by rank | reforecasts (`prov` weeks 1-2, `bc` weeks 3-6), real time |
+| s2s-ecmwf | `forecast_runs.py`, `Blender.ecmwf` | ENS days 1-15, then extended range to day 46, then SEAS5 | ENS and extended range by reforecast (ENS at the reforecasts' 1.5 deg points, since 6 Dec 2026; provisional before, and for runs with no reforecast date within 7 days) | ENS k; 25 of 100 by rank | reforecasts (`ens` weeks 1-2, `bc` weeks 3-6; `prov` the earlier ENS correction), real time (earlier ENS correction) |
 | s2s-gefs | `Blender.gefs` | GEFS days 1-35, then SEAS5 | provisional | 25 of 31 by rank | GEFSv12 reforecasts, real time |
-| mr-ecmwf_ens_median | `Blender.ens_only` | ENS days 1-15, then SEAS5 | provisional | ENS k | reforecast proxy (`prov`), real time |
+| mr-ecmwf_ens_median | `Blender.ens_only` | ENS days 1-15, then SEAS5 | by reforecast, as s2s-ecmwf's ENS days | ENS k | reforecast proxy (`ens`; `prov` the earlier correction), real time (earlier correction) |
 | mr-ecmwf_ifs025, mr-gfs_global, mr-gem_global, mr-icon_global, mr-ukmo_global_deterministic_10km | `Blender.nwp` | the model's 7-16 days (0.5 deg), then SEAS5 | provisional | one forecast in all 25 | real time only |
 | gap days (any run) | `Blender.start` | the days between the last observation and the run: the extended-range run started that day, lead day 1 | reforecast | 25 of 100 | lead day 1 of `bc` week 1 |
 | 1001w "Oct 01 + obs + weather forecasts" | `blend_subseasonal.py main` (`outputs/ecmwf_oct_s2s`) | as s2s-ecmwf, latest ENS run | as s2s-ecmwf | as s2s-ecmwf | as s2s-ecmwf; the run is retired (the dashboard opens Oct 01 + latest obs for `run=1001w`, and its output folder is no longer on disk) |
@@ -206,10 +229,23 @@ deg. Each hindcast is put on the 0.25 deg grid by nearest cell (as `Blender`) an
 sample = the reforecasts of the model-version dates within 7 days (25 Oct and 1 Nov pool each other), leads L +/- 3,
 all members; observed sample = CHIRPS 1993-2025 on the same valid days of the same years - **with the verified year
 left out of both samples**. Configurations: `raw` (no correction), `bc` (the blend's reforecast mapping: what
-s2s-ecmwf uses after ENS's 15 days), `prov` (weeks 1-2 with the provisional mapping, `Blender.correct`: the SEAS5
-October-start mapping for the same valid day, 1993-2016, the verified year left out where it is one of them). `prov`
-on the extended-range reforecasts stands in for ENS days 1-15: the same IFS ensemble at 1.5 deg instead of 0.25 deg,
-10 members instead of 25-50.
+s2s-ecmwf uses after ENS's 15 days), `ens` (weeks 1-2 as ENS days 1-15 are corrected since 6 Dec 2026,
+`Blender.correct_ens`: the reforecast mapping by lead from the run date, with the same pooling, on ENS taken at the
+reforecasts' 1.5 deg grid points; on the reforecasts, which are those points, its members are `bc`'s at leads 1-14),
+`prov` (weeks 1-2 with the provisional mapping, `Blender.correct`: the SEAS5 October-start mapping for the same valid
+day, 1993-2016, the verified year left out where it is one of them; how ENS was corrected before). `ens` and `prov` on
+the extended-range reforecasts stand in for ENS days 1-15: the same IFS ensemble, 10 members instead of 25-50.
+
+**ENS on the reforecasts' grid.** The mapping is built from 1.5 deg values, which are ECMWF's values at the 1.5 deg
+grid points (not cell means), and is not meant for ENS's own 0.25 deg cells, whose local climate the 1.5 deg sample
+does not know. So `Blender` takes ENS at the 1.5 deg points first (bilinear: the mean of the four 0.25 deg points
+around each; `blend_subseasonal.to_points`) and puts that on the 0.25 deg grid by nearest point, exactly as the
+extended range and the reforecasts are; the mapping's CHIRPS sample then gives each 0.25 deg cell its own climate. On
+the 8 runs started 25 Oct - 20 Nov 2026 (days 1-15, the 1.5 deg points of 3 S - 3 N, 34.5 - 40.5 E; ENS's 50
+members, the extended range's 100 started the same day) ENS taken this way has the extended range's spread and
+heavy-rain quantiles (s.d. 5.21 mm/day against 5.25, 99th percentile 23.8 against 23.4); a 1.5 deg cell mean of ENS
+is smoother (4.60, 21.2) and wet on more days (76% of days above 1 mm against 60%), so it would not match the
+mapping's model sample.
 
 **GEFSv12 reforecasts.** Daily totals (each 6-hour accumulation on the UTC day it starts, as the real-time archive),
 the Kenya box at 0.25 deg (days 11-35 from 0.5 deg by nearest point), put on the grid by nearest point (as
@@ -233,10 +269,13 @@ the RPSS of the Short Rains mask:
 - **not skilful**: the interval includes 0 ("worse than climatology" when its upper bound is below 0);
 - **insufficient sample**: fewer than 15 seasons. Every real-time result is one season: reported, never a verdict.
 
-A source's status takes each lead week in the configuration the source uses there (s2s-ecmwf: `prov` for weeks 1-2,
-`bc` for weeks 3-6): **verified** when skill is shown from week 1, **partly verified** when only at later weeks,
-**verified (proxy)** when the evidence is the same model's reforecast at another resolution, **experimental** when
-none is shown. The dashboard label names the weeks with skill shown and calls the rest experimental.
+A source's status takes each lead week in the configuration the source uses there (s2s-ecmwf: `ens` for weeks 1-2,
+`bc` for weeks 3-6; mr-ecmwf_ens_median: `ens`, weeks 1-2): **verified** when skill is shown at every lead week the
+source forecasts, **partly verified** when at some of them, **experimental** when at none; **(proxy)** is added when a
+week with skill shown is judged on another configuration of the same model (ENS on the extended-range reforecasts).
+The dashboard label names the weeks with skill shown and calls the rest experimental. The verdicts of the runs
+corrected provisionally (`variants`: ENS provisional, extended range provisional, both) take `prov` for ENS's weeks and
+no skill shown for the extended range's (its provisional correction is not tested).
 
 **Real time.** Every run in `backend/forecast_runs/index.json` whose input is still on disk is rebuilt with
 `Blender` as `forecast_runs.joined_rain` builds it, but with the observations cut the day before the run, so every
@@ -279,7 +318,11 @@ the method or the reforecasts change; rerun the real-time part at the end of the
   verdicts are for the Short Rains onset period, not other months. The ECMWF starts of one year are not independent
   of each other (they share the season), which is why the bootstrap resamples whole years.
 - **Proxies.** ENS days 1-15 are judged on the extended-range reforecasts (1.5 deg, 10 members) with ENS's correction;
-  ENS's own 0.25 deg forecasts were not hindcast. The deterministic medium-range models have no reforecasts here.
+  ENS's own forecasts (50 members, a finer model run, taken at the 1.5 deg points) were not hindcast. The
+  deterministic medium-range models have no reforecasts here.
+- **Reforecast dates.** The 7 model-version dates on disk (1 Oct - 17 Nov) serve runs of 24 Sep - 24 Nov; outside
+  that the ENS and extended-range days fall back to the provisional mapping (logged, named in the run's
+  `bias_correction`, and given that correction's verdict). More dates (`fetch_ecmwf_reforecast.py`) would widen it.
 - **Ensemble size.** Tercile probabilities from 10 (ECMWF) or 5 (GEFS) members are coarse; the RPSS of a small
   ensemble is biased low (no ensemble-size correction is applied; the CRPSS uses the fair CRPS and is not).
   The real-time runs use 25 members.

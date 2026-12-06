@@ -1032,8 +1032,9 @@ export default function AboutTab({ initial, section: sectionProp, onSectionChang
                   ['ECMWF IFS (HRES), GFS, GDPS, ICON, UKMO Global (Medium-range)', 'The model’s 00 UTC run, 7–16 days (0.5° cells)', 'The same forecast in every member'],
                 ]}/>
                 <div style={{fontSize:14, color:'var(--text-muted)', lineHeight:1.5, marginTop:6}}>
-                  Bias correction against CHIRPS: the ECMWF extended range by lead with ECMWF’s extended-range reforecasts (20 past years); all other
-                  forecasts provisionally with the SEAS5 quantile mapping for the same day. The FAO water balance keeps its own CHIRPS v3-corrected
+                  Bias correction against CHIRPS: ECMWF ENS days 1-15 (since Dec 2026, first taken at the reforecasts' 1.5 deg grid points) and the ECMWF
+                  extended range by lead with ECMWF's extended-range reforecasts (20 past years); GEFS and the deterministic models provisionally with the
+                  SEAS5 quantile mapping for the same day, as is any run with no reforecast date within 7 days. The FAO water balance keeps its own CHIRPS v3-corrected
                   SEAS5 members and takes the weather forecasts on the days they cover. How each model's rain did in past seasons (reforecasts) and in this season's runs, and which lead weeks have shown skill, is in <a href={REPO_BLOB + 'S2S_VALIDATION.md'} target="_blank" rel="noreferrer">S2S_VALIDATION.md</a>; each run shows its verdict. Before
                   3 Nov 2026 the ECMWF ENS + extended-range run (Dunning and Agri rules only) was a separate experimental run; the archive was rebuilt
                   from the forecasts on disk with the observations of the time (to 25 Oct).

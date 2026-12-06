@@ -1,21 +1,50 @@
 {
  "doc": "S2S_VALIDATION.md",
- "created": "2026-12-05T17:30+03:00",
+ "created": "2026-12-06T04:58+03:00",
  "rules": "skilful: the lower bound of the 90% bootstrap confidence interval of the score (RPSS, CRPSS) is above 0, from at least 15 independent seasons; not skilful: the interval includes or lies below 0 (worse than climatology when its upper bound is below 0); insufficient sample: fewer than 15 seasons (every real-time result: one season)",
  "sources": {
   "s2s-ecmwf": {
-   "status": "partly verified",
+   "status": "partly verified (proxy)",
    "skill_weeks": [
+    1,
+    2,
     3
    ],
+   "label": "Rain skill shown in past seasons for weeks 1-3 (ECMWF reforecasts 2006-2025, Short Rains area; ENS weeks 1-2 judged on the extended-range reforecasts); not for weeks 4-6: experimental there.",
    "skilful_weeks_bc": [
     1,
     2,
     3
    ],
+   "skilful_weeks_ens": [
+    1,
+    2
+   ],
    "skilful_weeks_provisional": [],
-   "label": "Rain skill shown in past seasons for week 3 (ECMWF reforecasts 2006-2025, Short Rains area); not for weeks 1-2 (ECMWF ENS with its provisional bias correction); not for weeks 4-6: experimental there.",
-   "evidence": "ECMWF extended-range reforecasts 2006-2025 (20 years, 7 start dates), leave-one-year-out bias correction",
+   "ens_correction": "reforecast",
+   "evidence": "ECMWF extended-range reforecasts 2006-2025 (20 years, 7 start dates), leave-one-year-out bias correction; weeks 1-2 stand in for ECMWF ENS (same model, ENS not hindcast)",
+   "variants": {
+    "ens_provisional": {
+     "status": "partly verified",
+     "skill_weeks": [
+      3
+     ],
+     "label": "Rain skill shown in past seasons for week 3 (ECMWF reforecasts 2006-2025, Short Rains area); not for weeks 1-2 (ECMWF ENS with its provisional bias correction); not for weeks 4-6: experimental there."
+    },
+    "ext_provisional": {
+     "status": "partly verified (proxy)",
+     "skill_weeks": [
+      1,
+      2
+     ],
+     "label": "Rain skill shown in past seasons for weeks 1-2 (ECMWF reforecasts 2006-2025, Short Rains area; ENS weeks 1-2 judged on the extended-range reforecasts); not for weeks 3-6 (extended range with the provisional bias correction: not tested): experimental there."
+    },
+    "provisional": {
+     "status": "experimental",
+     "skill_weeks": [],
+     "label": "No rain skill shown in past seasons with this run's bias correction (provisional: no ECMWF reforecasts near its date): experimental."
+    }
+   },
    "realtime": {
     "d1-5": {
      "crpss": 0.056,
@@ -64,10 +93,21 @@
    }
   },
   "mr-ecmwf_ens_median": {
-   "status": "experimental",
-   "skill_weeks": [],
-   "label": "No rain skill shown in past seasons with its provisional bias correction (tested on ECMWF's extended-range reforecasts, the same model): experimental.",
-   "evidence": "ECMWF extended-range reforecasts 2006-2025 (20 years, 7 start dates), leave-one-year-out bias correction",
+   "status": "verified (proxy)",
+   "skill_weeks": [
+    1,
+    2
+   ],
+   "label": "Rain skill shown in past seasons for weeks 1-2 (ECMWF extended-range reforecasts 2006-2025 with the reforecast bias correction, standing in for ENS: the same model, ENS itself not hindcast; Short Rains area).",
+   "ens_correction": "reforecast",
+   "evidence": "ECMWF extended-range reforecasts 2006-2025 (20 years, 7 start dates), leave-one-year-out bias correction; weeks 1-2 stand in for ECMWF ENS (same model, ENS not hindcast)",
+   "variants": {
+    "provisional": {
+     "status": "experimental",
+     "skill_weeks": [],
+     "label": "No rain skill shown in past seasons with its provisional bias correction (tested on ECMWF's extended-range reforecasts, the same model): experimental."
+    }
+   },
    "realtime": {
     "d1-5": {
      "crpss": 0.045,

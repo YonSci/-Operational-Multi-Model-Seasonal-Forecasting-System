@@ -95,7 +95,8 @@ def write_index():
     runs = []
     for p in sorted(C.RESULTS_OUT.glob("*_????????.json")):
         meta = json.loads(p.read_text(encoding="utf-8"))["meta"]
-        runs.append({k: meta[k] for k in ("id", "source", "model_label", "run", "obs_end", "members_kind", "created")})
+        runs.append({k: meta[k] for k in ("id", "source", "model_label", "run", "obs_end", "members_kind", "created")}
+                    | {k: meta[k] for k in ("bc_scheme", "bias_correction") if k in meta})   # the verdict's variant
     runs.sort(key=lambda r: (r["run"], r["source"]), reverse=True)
     (C.RESULTS_OUT / "index.json").write_text(json.dumps({"runs": runs}, indent=1), encoding="utf-8")
 
@@ -188,9 +189,15 @@ def _verdicts():
         return {}
 
 
-def _run_verification(verdicts, source):
+def _run_verification(verdicts, source, bias_correction=None):
     import s2s_skill
-    return s2s_skill.run_verification(verdicts, source)
+    return s2s_skill.run_verification(verdicts, source, bias_correction)
+
+
+def _run_bias_correction(meta):
+    """The bias correction of a crop run's weather forecast (run_outlook metadata); runs made before it was recorded
+    (no "bc_scheme") had ENS days 1-15 corrected provisionally."""
+    return meta.get("bias_correction") if "bc_scheme" in meta else "provisional (before Dec 2026)"
 
 
 def write_skill(current_config, log=print):
@@ -389,7 +396,8 @@ def write(log=print):
     _dump(C.DASHBOARD_OUT / "index.json", {
         "runs": [{**{k: r[k] for k in ("id", "source", "model_label", "run", "obs_end", "members_kind", "created")},
                   "file": f"{r['source']}.json",
-                  **({"verification": v} if (v := _run_verification(verdicts, r["source"])) else {})} for r in runs],
+                  **({"verification": v} if (v := _run_verification(verdicts, r["source"], _run_bias_correction(r)))
+                     else {})} for r in runs],
         "summaries": summaries, "wofost": wofost, "second_engine": meta0.get("second_engine", {}).get("engine"),
         "dssat": dssat, "third_engine": (meta0.get("third_engine") or {}).get("engine"),
         "sites": sites, "varieties": meta0["varieties"], "planting_rules": meta0["planting_rules"],

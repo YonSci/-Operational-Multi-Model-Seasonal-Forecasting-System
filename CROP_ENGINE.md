@@ -680,7 +680,9 @@ correlation is uncertain by about ±0.2.
 With 90% bootstrap intervals over the years (`scripts/validate_s2s.py`, S2S_VALIDATION.md), the forecast's rain adds
 skill over the observations alone (the difference's lower bound above 0) in 8 of the 36 cells: Genco Tana River
 (5 of 6), Kapiti early maize on 17 Oct and Livemo Memerush on 1 Nov. Those verdicts are shown in the Crop outlook
-tab beside the scores (`skill.json` "s2s" "verdicts").
+tab beside the scores (`skill.json` "s2s" "verdicts"). The hindcast maps all 46 days with the reforecasts by lead; since
+Dec 2026 the live s2s-ecmwf run corrects its ENS days 1–15 the same way (before, with the SEAS5 mapping), so the
+hindcast and the run's correction now match on every forecast day.
 
 ### SEAS5 temperature (November 2026)
 
@@ -789,7 +791,7 @@ the sites' had a harvest index below 0.15.
 | Input | Source | Notes |
 | :--- | :--- | :--- |
 | Rain 1–31 Aug | CHIRPS v3 observed (final, then preliminary; CHIRPS v2 before 26 Nov 2026, [CHIRPS_V3_SWITCH.md](CHIRPS_V3_SWITCH.md)) | |
-| Rain 1 Sep – 31 Dec | the run's joined members (`scripts/forecast_runs.py`) | observed → gap days → weather forecast → SEAS5 |
+| Rain 1 Sep – 31 Dec | the run's joined members (`scripts/forecast_runs.py`) | observed → gap days → weather forecast → SEAS5. The weather forecasts bias-corrected to CHIRPS as `scripts/blend_subseasonal.py` does: ECMWF ENS days 1–15 (s2s-ecmwf, mr-ecmwf_ens_median; since Dec 2026) and the extended range by lead with ECMWF's extended-range reforecasts, ENS first taken at their 1.5° grid points; GEFS and the deterministic models provisionally (the SEAS5 mapping for the same day); any of them provisionally when no reforecast date is within 7 days of the run. A crop run made with another correction (`forecast_runs.BC_SCHEME`, the run's `meta.bc_scheme`) is rebuilt even from the same observations |
 | Rain 1 Jan – 28 Feb | SEAS5 member, quantile-mapped to CHIRPS (`onset_rules.EXT_CACHE`) | as the Agri rules |
 | Rain 1–31 Mar | SEAS5 member k (1 Oct run, lead days 152–182), quantile-mapped to CHIRPS per site and day (`data/seas5.py`) | without the 182-day SEAS5 files: a declared climatological ensemble, member k the observed CHIRPS March of 1994 + (k mod 24); observed seasons use their own March |
 | Tmax, Tmin | ERA5-Land at the site (Open-Meteo archive); for the s2s-ecmwf and s2s-gefs runs, the sub-seasonal model's member paired with the rain, delta-corrected to ERA5-Land by lead day, to its last day (`data/s2s_temperature.py`); then SEAS5 member k bias-corrected to ERA5-Land (`data/seas5.py`) | per member (`tmax_c (member, site, time)`); the 1993–2016 day-of-year climatology where neither is available; the source of each day in `tmax_source` (`forecast` for the sub-seasonal days) |
