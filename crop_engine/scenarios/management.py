@@ -32,7 +32,7 @@ Scenarios only AquaCrop can grow (aquacrop_only; WOFOST and DSSAT leave them out
   groundwater   a water table at a constant depth (1.5 or 2.5 m): capillary rise into the root zone
   fertility     AquaCrop 7's soil fertility stress (%), its generic crop response (adapters/aquacrop_stress.py); "no
                 fertiliser" at the level fitted to the Kenyan maize nitrogen trials (aquacrop_fertility.yaml: maize
-                and sorghum 74 %, the bean none as it fixes its nitrogen)
+                and sorghum 63 % on CHIRPS v3, the bean none as it fixes its nitrogen)
   weeds         AquaCrop 7's weeds, their relative cover of the canopy (%)
   salinity      AquaCrop 7's salinity: a saline soil (initial ECe), saline irrigation water (ECw) or a saline water
                 table (ECgw), dS/m; one season from the stated start (salt builds up over years: ECe ≈ 1.5 ECw)
