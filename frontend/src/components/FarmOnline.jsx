@@ -120,7 +120,7 @@ export default function FarmOnline({ farm, country, onLinked, Simulation }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ['farm', on?.id] })
   const run = async (fn, ok) => {
     setBusy(true); setMsg(null)
-    try { const r = await fn(); if (ok) setMsg({ text: ok }); return r ?? true } catch (e) { setMsg({ bad: true, text: e.status === 503 ? 'Farm storage is not set up on the server yet.' : String(e.message ?? e) }); return false } finally { setBusy(false) }
+    try { const r = await fn(); if (ok) setMsg({ text: ok }); return r ?? true } catch (e) { setMsg({ bad: true, text: e.status === 503 ? `The farm storage on the server is not available right now; nothing was saved. Try again later (${e.message}).` : String(e.message ?? e) }); return false } finally { setBusy(false) }
   }
 
   if (!on) {

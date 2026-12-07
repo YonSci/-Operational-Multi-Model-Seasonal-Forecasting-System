@@ -52,6 +52,12 @@ def _req(method, path, body=None, headers=None, raw=None, content_type="applicat
             return json.loads(txt) if txt else None
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"storage {method} {path.split('?')[0]}: HTTP {e.code} {e.read().decode('utf-8', 'replace')[:300]}")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        # the store cannot be reached (DNS, connection, timeout, TLS; e.g. a paused Supabase project) or answered
+        # something that is not JSON: a RuntimeError, so the routes answer 503 with the reason instead of an
+        # unhandled 500 (which carries no CORS header: the browser shows only "Failed to fetch")
+        reason = getattr(e, "reason", None) or e
+        raise RuntimeError(f"storage {method} {path.split('?')[0]}: unreachable ({type(e).__name__}: {str(reason)[:200]})")
 
 
 # ---------------------------------------------------------------------------- rows

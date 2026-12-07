@@ -125,3 +125,18 @@ def test_http_routes(monkeypatch):
     assert c.delete(f"/farms/{f['id']}/diary/{e['id']}", headers=h).status_code == 200
     assert c.delete(f"/farms/{f['id']}", headers=h).status_code == 200
     assert c.get(f"/farms/{f['id']}", headers=h).status_code == 404
+
+
+def test_an_unreachable_store_answers_503_not_a_crash(monkeypatch):
+    # a store that cannot be reached (e.g. a paused Supabase project) must give a 503 with the reason: an unhandled
+    # 500 has no CORS header, and the browser then shows only "Failed to fetch"
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("SUPABASE_SERVICE_KEY", "test")
+    with pytest.raises(RuntimeError, match="unreachable"):
+        store.insert("farms", {"name": "x"})
+    app = FastAPI()
+    app.include_router(farms_api.router, prefix="/farms")
+    c = TestClient(app)
+    r = c.post("/farms", json=SPEC)
+    assert r.status_code == 503 and "unreachable" in r.json()["detail"]
+    assert c.get("/farms/00000000-0000-0000-0000-000000000000", headers={"X-Farm-Key": "x"}).status_code == 503
