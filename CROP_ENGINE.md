@@ -779,6 +779,129 @@ at the maturity counted from sowing, so the crop "matured" in February with a ha
 t/ha; sown five days later, 7.8). In the first forecast 10 % of the grid's matured members (46 cells) and 14 % of
 the sites' had a harvest index below 0.15.
 
+### Regional projects (`crop_engine/regional/`, CRAFT-style, December 2026)
+
+The grid as a configurable project, run on the job queue (*Job queue*), CRAFT's way (the CCAFS Regional Agricultural
+Forecasting Toolbox): a project file names the region, the crop mask, the crops, the engines, the season and sowing
+rule, the weather (observed years, the hindcast, the outlook), the aggregation and the outputs; a planner turns it
+into jobs; an aggregator writes county tables, hindcast scores and a `grid.json` in the tab's format. **Opt-in: the
+daily update still runs `crop_engine.grid` as before** (its output and the published `grid.json` are unchanged).
+
+The cells, their weather, soil and sowing and the county sums are `grid.py`'s, the past forecasts
+`crop_engine/hindcast.py`'s: `grid.crop_cells`, `grid.inputs`, `hindcast.season` and `hindcast.ONSETS`,
+`grid.county_series`, `grid.area_mean`, `grid.verify` (now with the crop as a parameter, maize by default),
+`grid.publish`, `hindcast.scores`. The package only splits the work and gathers it. Checked member by member against
+those code paths run on the same cells (`python -m crop_engine.regional.check`; Taita Taveta's 13 cells, 5 Dec 2026):
+the AquaCrop normal of 2005–2016 156/156 seasons identical to `run_outlook.benchmark` (as `grid.benchmark` calls it),
+DSSAT's 156/156 to `grid.dssat_benchmark`'s tasks, the 2015 hindcast 325/325 member seasons to
+`hindcast.simulate`, and the outlook of 30 Nov (observations to that day) 325/325 to `grid.seasonal_run` (status,
+sowing and harvest dates, yield, sowings). Its `grid.json` has the published file's keys at every level (`meta` adds
+`project`).
+
+**Pilot, 5 Dec 2026: the eight eastern counties' Short Rains maize, hindcast 2015–2020.** 97 cells (0.52 million
+ha of rainfed maize), early maize, the FAO onset, the 1 Oct SEAS5 runs (25 members), the normal of 1993–2025
+simulated; AquaCrop for all six years, DSSAT for 2015–2016 only (its 2017–2020 jobs were cancelled to finish
+before the daily update). Commands: `run kenya_sr_maize --mode hindcast --units eastern --years 2011 2016 --n 3
+--out outputs/regional/pilot_eastern`, then 2011–2014 cancelled, `submit ... --years 2015 2020` and a second
+worker (`python -m crop_engine.jobs --db outputs/regional/queue.db worker --queue kenya_sr_maize --n 2`), then
+`aggregate ... --years 2015 2020`. The AquaCrop hindcast per county, against the same cells' crop in the observed weather
+(`vs_normal`) and against HarvestStat's county yields (6 years: 2015–2020):
+
+| County | Cells | Rank corr. with observed-weather crop | RPSS (terciles) | Rank corr. with reported yield: forecast | the normal |
+|---|---|---|---|---|---|
+| Embu | 7 | +0.60 | +0.37 | +0.27 | +0.64 |
+| Kajiado | 21 | +1.00 | +0.80 | +0.58 | +0.58 |
+| Kitui | 39 | +0.66 | +0.68 | +0.89 | +0.54 |
+| Machakos | 16 | +0.89 | +0.77 | +0.75 | +0.64 |
+| Makueni | 18 | +0.71 | +0.59 | +0.43 | +0.26 |
+| Meru | 12 | +0.83 | +0.79 | +0.03 | −0.03 |
+| Taita Taveta | 14 | +0.94 | +0.66 | +0.58 | +0.29 |
+| Tharaka Nithi | 8 | +0.49 | +0.51 | +0.31 | −0.37 |
+
+Six years is a test of the machinery, not a skill estimate: a rank correlation over 6 years needs +0.83 (one-sided) to
++0.89 (two-sided) to be significant at 5 %, and the detrended correlations in `counties_hindcast.csv` (4 degrees of freedom) are not
+interpretable. The normal's correlation with the reported yields over all shared years (`counties_normal.csv`,
+11–16 years) is AquaCrop +0.38 Taita Taveta, +0.34 Embu, +0.27 Machakos, between −0.18 and +0.12 elsewhere; DSSAT
+similar or lower (Meru −0.60, Tharaka Nithi −0.46).
+
+Timings on this machine (12 cores, shared with other runs that day): preparing the weather 394 s (normal 1993–2025
+and six forecast years; adding four more years later took 248 s and did not redo the normal); the normal 6,402
+seasons in 8 jobs, AquaCrop 0.80–0.86 s and DSSAT 0.47–0.69 s per season with 5 jobs at a time; the hindcast
+625 member seasons per job, AquaCrop 0.68–1.06 s and DSSAT 0.27–0.47 s per member season with 5 at a time,
+AquaCrop 0.25–0.41 s with 2 at a time. For an hour five AquaCrop jobs ran at 5.4–5.5 s per member season: the
+machine had less than 0.5 GB of memory free (CPU at 15 %); with fewer jobs at a time the speed came back. Plan on
+about 6 AquaCrop and 12 DSSAT member seasons per second on this machine, whatever the number of workers, and keep
+1 GB free per job. In all: about 26,000 member seasons, 16:34–18:41 with interruptions.
+
+**Sorghum outlook, eastern counties** (`run kenya_sr_sorghum --mode outlook --units eastern`, AquaCrop; DSSAT
+cancelled for time): 52 cells, the 1 Oct SEAS5 run with observations to 30 Nov 2026; weather 296 s, the normal (52
+cells x 33 years) 1,504 s, the outlook 573 s. Per county, the area-weighted mean yield as % of the normal's (as the maize tab):
+Kitui 165 % (above normal 0.96), Makueni 168 % (0.80), Taita Taveta 156 % (0.72), Machakos 136 % (0.56), Tharaka
+Nithi 110 %, Embu 97 %, Meru 76 % (below normal 1.00); Kajiado has one cell with almost no sorghum area in it and
+no terciles. The sorghum variety is not calibrated for these counties (its yields reach 5–6 t/ha in Embu) and
+HarvestStat has Short Rains sorghum for 2015–2016 only, so there is no county check; it shows that another crop
+mask and variety run through the same path to a `grid.json`.
+
+**The full grid hindcast** (276 maize cells, 2.17 million ha, 1993–2025, both engines): 227,700 member seasons per
+engine plus 18,216 seasons of the normal; at the rates above about 10.5 h of AquaCrop, 5.3 h of DSSAT and 1 h
+for the weather and the normal, so about 17 h on this machine, outside the daily update:
+
+```
+CROP_ENGINE_BASE=<main checkout> python -m crop_engine.regional run kenya_sr_maize --mode hindcast --n 3
+```
+A run stopped by `python -m crop_engine.jobs --db outputs/regional/queue.db stop` (or Ctrl+C) resumes where it
+was when the same command is run again. 1993–2016 alone takes about 12 h; the eastern counties alone (97 cells,
+1993–2025) about 6 h. Workers on other machines need the queue on a database they can all reach (Postgres; the
+SQLite file must not be shared over a network drive) and the data at the same paths.
+
+- **Projects**: `crop_engine/regional/projects/kenya_sr_maize.yaml` (the grid's maize: early maize, the FAO onset,
+  every county's cells with at least 300 ha of MapSPAM 2020 rainfed maize) and `kenya_sr_sorghum.yaml` (the
+  existing sorghum variety on the MapSPAM 2020 rainfed sorghum cells: 71 cells with at least 300 ha, 0.20 million
+  ha; 52 cells and 0.12 million ha in the eight eastern counties). Validated on load: Kenya only (HarvestStat's
+  counties, the Kenya analysis grid), 0.25° cells, MapSPAM rainfed maize, sorghum or bean, a variety of
+  `varieties.yaml`, a registered engine, a sowing rule of `config.PLANTING_RULES`, counties weighted by crop area.
+  `--units`, `--years`, `--engines`, `--out` override them for a run.
+- **Engines** (`regional/engines.py`): `aquacrop` and `dssat` (the water-limited crop, `potential=False`, as the
+  grid); another engine by name once registered (`register("apsim", Engine("apsim", "package.module:simulate",
+  needs_met=True, varieties=...))`) or by its dotted path in the project file.
+- **Jobs** (`regional/planner.py`): one `regional.prepare` job makes the cells' weather once for every mode asked
+  (`prepare.py`: `grid.inputs` takes 1.3 GB and 1.5 min for 97 cells; each year's arrays are stored, ~1 MB per
+  observed year, ~10 MB per forecast year for 97 cells), then `regional.simulate` jobs run one engine on a chunk of
+  25 cells (`runner.py`): the normal one job per chunk (all years), the hindcast one per chunk and year, the
+  outlook one per chunk. Every job has a dedupe key from the project's digest (what the simulations depend on), so
+  a run that stopped is resumed by running the same command again, and extending the years runs only the new
+  ones. A simulation job submitted before its weather exists fails and is retried after its backoff (`submit`
+  for workers elsewhere); `run` runs the prepare job first.
+- **The normal** is simulated by default (`normal_<engine>.json`, in the benchmark's format). With
+  `weather.normal_from: operational` (or `--normal-from operational`) `grid.py`'s own normal
+  (`outputs/crop_engine/grid/benchmark.json`, `benchmark_dssat.json`, made by the daily update; read only) is used
+  where it is the same configuration: the same variety and rule, every project cell in it, the years 1993–2025 and
+  its configuration hash the one `grid.py` would compute for its cells now. On 5 Dec 2026 it was not
+  (`7cc10ab55ff3`, 24 Nov, against today's `ab827f1bb45c`; DSSAT's likewise): 1,491 of the eight eastern counties'
+  3,201 cell seasons are sown on another day today, every one in 1998–2025 (the observed record changed under it;
+  the next `grid.py` run rebuilds it). The hash does not cover the observed rain or the FAO onsets themselves, so
+  the default is to simulate.
+- **Outputs** (`outputs/regional/<project>/`, or `--out`): `normal_<engine>.json`, `hindcast_<engine>.json` (per
+  cell and county: `hindcast.scores` of the forecasts against the same cells' observed-weather crop — rank
+  correlation of the median, RPSS of the terciles, failure Brier skill and ROC area — and per county the rank and
+  detrended correlations of the forecast's median and of the normal with the reported yields, HarvestStat, over
+  at least 6 shared years), `counties_hindcast.csv`, `counties_normal.csv` (`grid.verify` of the normal),
+  `grid.json` (outlook; `grid.publish`), the parts (`parts/<mode>/<engine>/<year>/<chunk>.json`), the stored
+  weather and the queue (`outputs/regional/queue.db`). DSSAT's run folders go to `<out>/dssat_runs`
+  (`CROP_ENGINE_DSSAT_RUNS`), not the daily update's.
+
+```
+python -m crop_engine.regional run kenya_sr_maize --mode hindcast --n 2      # normal + hindcast 1993–2025, scored
+python -m crop_engine.regional run kenya_sr_maize --mode hindcast --units eastern --years 2015 2020 --n 3
+python -m crop_engine.regional run kenya_sr_sorghum --mode outlook --n 2     # sorghum normal + outlook → grid.json
+python -m crop_engine.regional plan kenya_sr_maize --mode hindcast           # the jobs, without queueing them
+python -m crop_engine.regional submit kenya_sr_maize --mode hindcast         # queue them; workers anywhere:
+python -m crop_engine.jobs --db outputs/regional/queue.db worker --queue kenya_sr_maize --n 2
+python -m crop_engine.regional aggregate kenya_sr_maize --mode hindcast      # the outputs from the parts so far
+```
+(With the code in a worktree and the data in the main checkout: `CROP_ENGINE_BASE=<main checkout>`; everything is
+still written under the worktree's `outputs/regional/`.)
+
 ## Inputs
 
 | Input | Source | Notes |
