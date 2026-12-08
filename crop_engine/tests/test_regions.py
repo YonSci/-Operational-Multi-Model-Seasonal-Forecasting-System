@@ -126,3 +126,34 @@ def test_a_coastal_cell_keeps_its_land_pixels():
     a[-5:, -5:] = np.nan                                            # an all-sea cell (south-east)
     m = dl.block_mean(a)
     assert m.shape == (len(dl.LAT), len(dl.LON)) and m[-1, 0] == 2.0 and np.isnan(m[0, -1])
+
+
+def test_a_preliminary_day_not_read_again_is_kept_from_the_year_file(monkeypatch, tmp_path):
+    # 8 Dec 2026: the 12 Nov preliminary file failed to read once, and the rebuilt year file ended on 11 Nov,
+    # dropping 12-30 Nov that the file already had. A day not read again is now kept from the file on disk.
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import datetime as dt
+    import pandas as pd
+    import xarray as xr
+    import fao_download_chirps_v3 as dl
+    monkeypatch.delenv(regions.CHIRPS_ENV, raising=False)
+    dest = tmp_path / "chirps_v3_p25_kenya_2026.nc"
+    monkeypatch.setattr(type(dl.REGION), "chirps_v3", lambda self, year: dest)
+    shape = (len(dl.LAT), len(dl.LON))
+    days = [dt.date(2026, 11, d) for d in range(1, 6)]               # final to 1 Nov, preliminary 2-5 Nov
+    old = days[:4]                                                   # the file on disk: 1-4 Nov
+    xr.Dataset({"precip": (("time", "lat", "lon"), np.stack([np.full(shape, 7.0, np.float32)] * len(old))),
+                "source": ("time", ["old"] * len(old))},
+               coords={"time": pd.to_datetime(old), "lat": dl.LAT, "lon": dl.LON}).to_netcdf(dest)
+    monkeypatch.setattr(dl, "SOURCE", "gee", raising=False)
+    monkeypatch.setattr(dl, "days_of", lambda year, last: days)
+    monkeypatch.setattr(dl, "gee_final", lambda year, want: {days[0]: np.full(shape, 1.0, np.float32)})
+    monkeypatch.setattr(dl, "listing", lambda url: [f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" for d in days])
+    unread = {dt.date(2026, 11, 3), dt.date(2026, 11, 5)}           # 3 Nov is in the file, 5 Nov is not
+    monkeypatch.setattr(dl, "read_prelim", lambda d: None if d in unread else np.full(shape, 2.0, np.float32))
+    dl.build_year(2026, 2)
+    with xr.open_dataset(dest) as ds:
+        got = [pd.Timestamp(t).date() for t in ds["time"].values]
+        assert got == days[:4]                                       # 3 Nov kept; stops before 5 Nov (in neither)
+        assert [float(ds["precip"].values[i].mean()) for i in range(4)] == [1.0, 2.0, 7.0, 2.0]
+        assert str(ds["source"].values[2]) == "old"
