@@ -71,25 +71,6 @@ El Karama Sahiwals Farm,2026-11-08,chirps,2.67
 El Karama Sahiwals Farm,2026-11-09,chirps,1.83
 El Karama Sahiwals Farm,2026-11-10,chirps,4.87
 El Karama Sahiwals Farm,2026-11-11,chirps,5.1
-El Karama Sahiwals Farm,2026-11-12,chirps,13.29
-El Karama Sahiwals Farm,2026-11-13,chirps,9.8
-El Karama Sahiwals Farm,2026-11-14,chirps,0.18
-El Karama Sahiwals Farm,2026-11-15,chirps,0.56
-El Karama Sahiwals Farm,2026-11-16,chirps,3.51
-El Karama Sahiwals Farm,2026-11-17,chirps,0.0
-El Karama Sahiwals Farm,2026-11-18,chirps,0.34
-El Karama Sahiwals Farm,2026-11-19,chirps,2.06
-El Karama Sahiwals Farm,2026-11-20,chirps,1.53
-El Karama Sahiwals Farm,2026-11-21,chirps,3.36
-El Karama Sahiwals Farm,2026-11-22,chirps,0.58
-El Karama Sahiwals Farm,2026-11-23,chirps,6.76
-El Karama Sahiwals Farm,2026-11-24,chirps,0.22
-El Karama Sahiwals Farm,2026-11-25,chirps,0.0
-El Karama Sahiwals Farm,2026-11-26,chirps,0.35
-El Karama Sahiwals Farm,2026-11-27,chirps,0.31
-El Karama Sahiwals Farm,2026-11-28,chirps,0.31
-El Karama Sahiwals Farm,2026-11-29,chirps,0.31
-El Karama Sahiwals Farm,2026-11-30,chirps,0.31
 El Karama Sahiwals Farm,2026-09-01,arc2,0.0
 El Karama Sahiwals Farm,2026-09-02,arc2,0.0
 El Karama Sahiwals Farm,2026-09-03,arc2,0.0
@@ -186,6 +167,7 @@ El Karama Sahiwals Farm,2026-12-03,arc2,0.0
 El Karama Sahiwals Farm,2026-12-04,arc2,0.0
 El Karama Sahiwals Farm,2026-12-05,arc2,0.0
 El Karama Sahiwals Farm,2026-12-06,arc2,0.0
+El Karama Sahiwals Farm,2026-12-07,arc2,0.0
 El Karama Sahiwals Farm,2026-09-01,tamsat,0.0
 El Karama Sahiwals Farm,2026-09-02,tamsat,0.0
 El Karama Sahiwals Farm,2026-09-03,tamsat,0.0
@@ -379,6 +361,7 @@ El Karama Sahiwals Farm,2026-12-03,pdirnow,2.99
 El Karama Sahiwals Farm,2026-12-04,pdirnow,0.0
 El Karama Sahiwals Farm,2026-12-05,pdirnow,0.0
 El Karama Sahiwals Farm,2026-12-06,pdirnow,0.0
+El Karama Sahiwals Farm,2026-12-07,pdirnow,0.0
 El Karama Sahiwals Farm,2026-09-01,imerg,0.0
 El Karama Sahiwals Farm,2026-09-02,imerg,2.04
 El Karama Sahiwals Farm,2026-09-03,imerg,0.0
@@ -476,6 +459,7 @@ El Karama Sahiwals Farm,2026-12-03,imerg,9.44
 El Karama Sahiwals Farm,2026-12-04,imerg,9.44
 El Karama Sahiwals Farm,2026-12-05,imerg,0.0
 El Karama Sahiwals Farm,2026-12-06,imerg,4.66
+El Karama Sahiwals Farm,2026-12-07,imerg,5.62
 El Karama Sahiwals Farm,2026-09-01,imerg_early,0.0
 El Karama Sahiwals Farm,2026-09-02,imerg_early,1.48
 El Karama Sahiwals Farm,2026-09-03,imerg_early,0.0
@@ -573,6 +557,7 @@ El Karama Sahiwals Farm,2026-12-03,imerg_early,7.34
 El Karama Sahiwals Farm,2026-12-04,imerg_early,0.04
 El Karama Sahiwals Farm,2026-12-05,imerg_early,0.0
 El Karama Sahiwals Farm,2026-12-06,imerg_early,4.18
+El Karama Sahiwals Farm,2026-12-07,imerg_early,2.38
 El Karama Sahiwals Farm,2026-09-01,imerg_gee,0.06
 El Karama Sahiwals Farm,2026-09-02,imerg_gee,2.31
 El Karama Sahiwals Farm,2026-09-03,imerg_gee,0.0
@@ -665,6 +650,7 @@ El Karama Sahiwals Farm,2026-12-01,imerg_gee,0.0
 El Karama Sahiwals Farm,2026-12-02,imerg_gee,4.57
 El Karama Sahiwals Farm,2026-12-03,imerg_gee,8.79
 El Karama Sahiwals Farm,2026-12-04,imerg_gee,0.0
+El Karama Sahiwals Farm,2026-12-06,imerg_gee,4.73
 El Karama Sahiwals Farm,2026-09-01,gsmap_gee,0.09
 El Karama Sahiwals Farm,2026-09-02,gsmap_gee,0.0
 El Karama Sahiwals Farm,2026-09-03,gsmap_gee,0.0
@@ -754,6 +740,7 @@ El Karama Sahiwals Farm,2026-12-02,gsmap_gee,0.94
 El Karama Sahiwals Farm,2026-12-03,gsmap_gee,1.05
 El Karama Sahiwals Farm,2026-12-04,gsmap_gee,0.0
 El Karama Sahiwals Farm,2026-12-05,gsmap_gee,0.0
+El Karama Sahiwals Farm,2026-12-06,gsmap_gee,0.35
 Genco LTD Maralal Samburu Farm,2026-09-01,chirps,0.0
 Genco LTD Maralal Samburu Farm,2026-09-02,chirps,0.0
 Genco LTD Maralal Samburu Farm,2026-09-03,chirps,0.1
@@ -826,25 +813,6 @@ Genco LTD Maralal Samburu Farm,2026-11-08,chirps,1.15
 Genco LTD Maralal Samburu Farm,2026-11-09,chirps,0.61
 Genco LTD Maralal Samburu Farm,2026-11-10,chirps,1.3
 Genco LTD Maralal Samburu Farm,2026-11-11,chirps,10.37
-Genco LTD Maralal Samburu Farm,2026-11-12,chirps,5.17
-Genco LTD Maralal Samburu Farm,2026-11-13,chirps,12.98
-Genco LTD Maralal Samburu Farm,2026-11-14,chirps,0.04
-Genco LTD Maralal Samburu Farm,2026-11-15,chirps,0.39
-Genco LTD Maralal Samburu Farm,2026-11-16,chirps,1.4
-Genco LTD Maralal Samburu Farm,2026-11-17,chirps,0.05
-Genco LTD Maralal Samburu Farm,2026-11-18,chirps,0.05
-Genco LTD Maralal Samburu Farm,2026-11-19,chirps,0.05
-Genco LTD Maralal Samburu Farm,2026-11-20,chirps,2.2
-Genco LTD Maralal Samburu Farm,2026-11-21,chirps,4.34
-Genco LTD Maralal Samburu Farm,2026-11-22,chirps,0.93
-Genco LTD Maralal Samburu Farm,2026-11-23,chirps,0.0
-Genco LTD Maralal Samburu Farm,2026-11-24,chirps,0.0
-Genco LTD Maralal Samburu Farm,2026-11-25,chirps,0.0
-Genco LTD Maralal Samburu Farm,2026-11-26,chirps,0.21
-Genco LTD Maralal Samburu Farm,2026-11-27,chirps,0.18
-Genco LTD Maralal Samburu Farm,2026-11-28,chirps,0.18
-Genco LTD Maralal Samburu Farm,2026-11-29,chirps,0.18
-Genco LTD Maralal Samburu Farm,2026-11-30,chirps,0.18
 Genco LTD Maralal Samburu Farm,2026-09-01,arc2,0.0
 Genco LTD Maralal Samburu Farm,2026-09-02,arc2,0.0
 Genco LTD Maralal Samburu Farm,2026-09-03,arc2,0.0
@@ -941,6 +909,7 @@ Genco LTD Maralal Samburu Farm,2026-12-03,arc2,0.0
 Genco LTD Maralal Samburu Farm,2026-12-04,arc2,0.0
 Genco LTD Maralal Samburu Farm,2026-12-05,arc2,0.0
 Genco LTD Maralal Samburu Farm,2026-12-06,arc2,0.0
+Genco LTD Maralal Samburu Farm,2026-12-07,arc2,0.0
 Genco LTD Maralal Samburu Farm,2026-09-01,tamsat,0.0
 Genco LTD Maralal Samburu Farm,2026-09-02,tamsat,0.0
 Genco LTD Maralal Samburu Farm,2026-09-03,tamsat,0.0
@@ -1134,6 +1103,7 @@ Genco LTD Maralal Samburu Farm,2026-12-03,pdirnow,2.31
 Genco LTD Maralal Samburu Farm,2026-12-04,pdirnow,0.0
 Genco LTD Maralal Samburu Farm,2026-12-05,pdirnow,0.0
 Genco LTD Maralal Samburu Farm,2026-12-06,pdirnow,0.0
+Genco LTD Maralal Samburu Farm,2026-12-07,pdirnow,0.0
 Genco LTD Maralal Samburu Farm,2026-09-01,imerg,0.0
 Genco LTD Maralal Samburu Farm,2026-09-02,imerg,0.0
 Genco LTD Maralal Samburu Farm,2026-09-03,imerg,0.0
@@ -1231,6 +1201,7 @@ Genco LTD Maralal Samburu Farm,2026-12-03,imerg,0.83
 Genco LTD Maralal Samburu Farm,2026-12-04,imerg,0.83
 Genco LTD Maralal Samburu Farm,2026-12-05,imerg,0.0
 Genco LTD Maralal Samburu Farm,2026-12-06,imerg,1.79
+Genco LTD Maralal Samburu Farm,2026-12-07,imerg,0.0
 Genco LTD Maralal Samburu Farm,2026-09-01,imerg_early,0.0
 Genco LTD Maralal Samburu Farm,2026-09-02,imerg_early,0.0
 Genco LTD Maralal Samburu Farm,2026-09-03,imerg_early,0.27
@@ -1328,6 +1299,7 @@ Genco LTD Maralal Samburu Farm,2026-12-03,imerg_early,2.02
 Genco LTD Maralal Samburu Farm,2026-12-04,imerg_early,0.0
 Genco LTD Maralal Samburu Farm,2026-12-05,imerg_early,0.0
 Genco LTD Maralal Samburu Farm,2026-12-06,imerg_early,0.64
+Genco LTD Maralal Samburu Farm,2026-12-07,imerg_early,0.0
 Genco LTD Maralal Samburu Farm,2026-09-01,imerg_gee,0.0
 Genco LTD Maralal Samburu Farm,2026-09-02,imerg_gee,0.0
 Genco LTD Maralal Samburu Farm,2026-09-03,imerg_gee,0.3
@@ -1420,6 +1392,7 @@ Genco LTD Maralal Samburu Farm,2026-12-01,imerg_gee,0.0
 Genco LTD Maralal Samburu Farm,2026-12-02,imerg_gee,2.07
 Genco LTD Maralal Samburu Farm,2026-12-03,imerg_gee,0.96
 Genco LTD Maralal Samburu Farm,2026-12-04,imerg_gee,0.0
+Genco LTD Maralal Samburu Farm,2026-12-06,imerg_gee,1.8
 Genco LTD Maralal Samburu Farm,2026-09-01,gsmap_gee,0.0
 Genco LTD Maralal Samburu Farm,2026-09-02,gsmap_gee,0.0
 Genco LTD Maralal Samburu Farm,2026-09-03,gsmap_gee,0.0
@@ -1509,6 +1482,7 @@ Genco LTD Maralal Samburu Farm,2026-12-02,gsmap_gee,0.59
 Genco LTD Maralal Samburu Farm,2026-12-03,gsmap_gee,0.86
 Genco LTD Maralal Samburu Farm,2026-12-04,gsmap_gee,0.0
 Genco LTD Maralal Samburu Farm,2026-12-05,gsmap_gee,0.0
+Genco LTD Maralal Samburu Farm,2026-12-06,gsmap_gee,0.0
 Genco LTD Tana River Farm,2026-09-01,chirps,1.61
 Genco LTD Tana River Farm,2026-09-02,chirps,0.72
 Genco LTD Tana River Farm,2026-09-03,chirps,0.72
@@ -1581,25 +1555,6 @@ Genco LTD Tana River Farm,2026-11-08,chirps,0.13
 Genco LTD Tana River Farm,2026-11-09,chirps,0.5
 Genco LTD Tana River Farm,2026-11-10,chirps,1.83
 Genco LTD Tana River Farm,2026-11-11,chirps,0.0
-Genco LTD Tana River Farm,2026-11-12,chirps,0.0
-Genco LTD Tana River Farm,2026-11-13,chirps,39.87
-Genco LTD Tana River Farm,2026-11-14,chirps,1.66
-Genco LTD Tana River Farm,2026-11-15,chirps,2.28
-Genco LTD Tana River Farm,2026-11-16,chirps,9.55
-Genco LTD Tana River Farm,2026-11-17,chirps,3.67
-Genco LTD Tana River Farm,2026-11-18,chirps,0.11
-Genco LTD Tana River Farm,2026-11-19,chirps,8.72
-Genco LTD Tana River Farm,2026-11-20,chirps,2.9
-Genco LTD Tana River Farm,2026-11-21,chirps,6.36
-Genco LTD Tana River Farm,2026-11-22,chirps,2.42
-Genco LTD Tana River Farm,2026-11-23,chirps,2.15
-Genco LTD Tana River Farm,2026-11-24,chirps,0.03
-Genco LTD Tana River Farm,2026-11-25,chirps,0.01
-Genco LTD Tana River Farm,2026-11-26,chirps,6.24
-Genco LTD Tana River Farm,2026-11-27,chirps,0.05
-Genco LTD Tana River Farm,2026-11-28,chirps,0.0
-Genco LTD Tana River Farm,2026-11-29,chirps,0.0
-Genco LTD Tana River Farm,2026-11-30,chirps,0.0
 Genco LTD Tana River Farm,2026-09-01,arc2,0.0
 Genco LTD Tana River Farm,2026-09-02,arc2,0.0
 Genco LTD Tana River Farm,2026-09-03,arc2,0.0
@@ -1696,6 +1651,7 @@ Genco LTD Tana River Farm,2026-12-03,arc2,0.0
 Genco LTD Tana River Farm,2026-12-04,arc2,0.0
 Genco LTD Tana River Farm,2026-12-05,arc2,0.0
 Genco LTD Tana River Farm,2026-12-06,arc2,0.0
+Genco LTD Tana River Farm,2026-12-07,arc2,5.77
 Genco LTD Tana River Farm,2026-09-01,tamsat,0.0
 Genco LTD Tana River Farm,2026-09-02,tamsat,0.0
 Genco LTD Tana River Farm,2026-09-03,tamsat,0.0
@@ -1889,6 +1845,7 @@ Genco LTD Tana River Farm,2026-12-03,pdirnow,0.0
 Genco LTD Tana River Farm,2026-12-04,pdirnow,0.0
 Genco LTD Tana River Farm,2026-12-05,pdirnow,0.0
 Genco LTD Tana River Farm,2026-12-06,pdirnow,0.0
+Genco LTD Tana River Farm,2026-12-07,pdirnow,2.7
 Genco LTD Tana River Farm,2026-09-01,imerg,0.0
 Genco LTD Tana River Farm,2026-09-02,imerg,0.0
 Genco LTD Tana River Farm,2026-09-03,imerg,0.0
@@ -1986,6 +1943,7 @@ Genco LTD Tana River Farm,2026-12-03,imerg,0.0
 Genco LTD Tana River Farm,2026-12-04,imerg,0.0
 Genco LTD Tana River Farm,2026-12-05,imerg,0.0
 Genco LTD Tana River Farm,2026-12-06,imerg,0.21
+Genco LTD Tana River Farm,2026-12-07,imerg,4.4
 Genco LTD Tana River Farm,2026-09-01,imerg_early,0.03
 Genco LTD Tana River Farm,2026-09-02,imerg_early,0.0
 Genco LTD Tana River Farm,2026-09-03,imerg_early,0.0
@@ -2083,6 +2041,7 @@ Genco LTD Tana River Farm,2026-12-03,imerg_early,0.0
 Genco LTD Tana River Farm,2026-12-04,imerg_early,0.19
 Genco LTD Tana River Farm,2026-12-05,imerg_early,0.0
 Genco LTD Tana River Farm,2026-12-06,imerg_early,0.0
+Genco LTD Tana River Farm,2026-12-07,imerg_early,2.01
 Genco LTD Tana River Farm,2026-09-01,imerg_gee,0.01
 Genco LTD Tana River Farm,2026-09-02,imerg_gee,0.0
 Genco LTD Tana River Farm,2026-09-03,imerg_gee,0.0
@@ -2175,6 +2134,7 @@ Genco LTD Tana River Farm,2026-12-01,imerg_gee,0.0
 Genco LTD Tana River Farm,2026-12-02,imerg_gee,7.62
 Genco LTD Tana River Farm,2026-12-03,imerg_gee,0.0
 Genco LTD Tana River Farm,2026-12-04,imerg_gee,0.33
+Genco LTD Tana River Farm,2026-12-06,imerg_gee,0.1
 Genco LTD Tana River Farm,2026-09-01,gsmap_gee,0.0
 Genco LTD Tana River Farm,2026-09-02,gsmap_gee,0.0
 Genco LTD Tana River Farm,2026-09-03,gsmap_gee,0.0
@@ -2264,6 +2224,7 @@ Genco LTD Tana River Farm,2026-12-02,gsmap_gee,2.72
 Genco LTD Tana River Farm,2026-12-03,gsmap_gee,0.0
 Genco LTD Tana River Farm,2026-12-04,gsmap_gee,0.0
 Genco LTD Tana River Farm,2026-12-05,gsmap_gee,0.0
+Genco LTD Tana River Farm,2026-12-06,gsmap_gee,0.01
 "KALRO Kiboko, Makueni Farm",2026-09-01,chirps,0.06
 "KALRO Kiboko, Makueni Farm",2026-09-02,chirps,0.06
 "KALRO Kiboko, Makueni Farm",2026-09-03,chirps,0.06
@@ -2336,25 +2297,6 @@ Genco LTD Tana River Farm,2026-12-05,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-11-09,chirps,0.62
 "KALRO Kiboko, Makueni Farm",2026-11-10,chirps,1.46
 "KALRO Kiboko, Makueni Farm",2026-11-11,chirps,0.0
-"KALRO Kiboko, Makueni Farm",2026-11-12,chirps,5.71
-"KALRO Kiboko, Makueni Farm",2026-11-13,chirps,42.63
-"KALRO Kiboko, Makueni Farm",2026-11-14,chirps,0.08
-"KALRO Kiboko, Makueni Farm",2026-11-15,chirps,12.7
-"KALRO Kiboko, Makueni Farm",2026-11-16,chirps,13.08
-"KALRO Kiboko, Makueni Farm",2026-11-17,chirps,14.97
-"KALRO Kiboko, Makueni Farm",2026-11-18,chirps,2.16
-"KALRO Kiboko, Makueni Farm",2026-11-19,chirps,0.35
-"KALRO Kiboko, Makueni Farm",2026-11-20,chirps,0.0
-"KALRO Kiboko, Makueni Farm",2026-11-21,chirps,4.99
-"KALRO Kiboko, Makueni Farm",2026-11-22,chirps,16.49
-"KALRO Kiboko, Makueni Farm",2026-11-23,chirps,0.0
-"KALRO Kiboko, Makueni Farm",2026-11-24,chirps,0.0
-"KALRO Kiboko, Makueni Farm",2026-11-25,chirps,0.0
-"KALRO Kiboko, Makueni Farm",2026-11-26,chirps,0.61
-"KALRO Kiboko, Makueni Farm",2026-11-27,chirps,0.61
-"KALRO Kiboko, Makueni Farm",2026-11-28,chirps,0.61
-"KALRO Kiboko, Makueni Farm",2026-11-29,chirps,0.61
-"KALRO Kiboko, Makueni Farm",2026-11-30,chirps,0.61
 "KALRO Kiboko, Makueni Farm",2026-09-01,arc2,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-02,arc2,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-03,arc2,0.0
@@ -2451,6 +2393,7 @@ Genco LTD Tana River Farm,2026-12-05,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-04,arc2,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-05,arc2,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-06,arc2,3.17
+"KALRO Kiboko, Makueni Farm",2026-12-07,arc2,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-01,tamsat,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-02,tamsat,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-03,tamsat,0.0
@@ -2644,6 +2587,7 @@ Genco LTD Tana River Farm,2026-12-05,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-04,pdirnow,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-05,pdirnow,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-06,pdirnow,0.0
+"KALRO Kiboko, Makueni Farm",2026-12-07,pdirnow,1.61
 "KALRO Kiboko, Makueni Farm",2026-09-01,imerg,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-02,imerg,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-03,imerg,0.0
@@ -2741,6 +2685,7 @@ Genco LTD Tana River Farm,2026-12-05,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-04,imerg,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-05,imerg,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-06,imerg,0.0
+"KALRO Kiboko, Makueni Farm",2026-12-07,imerg,5.95
 "KALRO Kiboko, Makueni Farm",2026-09-01,imerg_early,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-02,imerg_early,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-03,imerg_early,0.0
@@ -2838,6 +2783,7 @@ Genco LTD Tana River Farm,2026-12-05,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-04,imerg_early,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-05,imerg_early,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-06,imerg_early,0.0
+"KALRO Kiboko, Makueni Farm",2026-12-07,imerg_early,6.2
 "KALRO Kiboko, Makueni Farm",2026-09-01,imerg_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-02,imerg_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-03,imerg_gee,0.0
@@ -2930,6 +2876,7 @@ Genco LTD Tana River Farm,2026-12-05,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-02,imerg_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-03,imerg_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-04,imerg_gee,0.0
+"KALRO Kiboko, Makueni Farm",2026-12-06,imerg_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-01,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-02,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-09-03,gsmap_gee,0.0
@@ -3019,6 +2966,7 @@ Genco LTD Tana River Farm,2026-12-05,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-03,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-04,gsmap_gee,0.0
 "KALRO Kiboko, Makueni Farm",2026-12-05,gsmap_gee,0.0
+"KALRO Kiboko, Makueni Farm",2026-12-06,gsmap_gee,0.0
 Kapiti Research Station Farm,2026-09-01,chirps,0.07
 Kapiti Research Station Farm,2026-09-02,chirps,0.07
 Kapiti Research Station Farm,2026-09-03,chirps,0.07
@@ -3091,25 +3039,6 @@ Kapiti Research Station Farm,2026-11-08,chirps,0.0
 Kapiti Research Station Farm,2026-11-09,chirps,0.0
 Kapiti Research Station Farm,2026-11-10,chirps,1.12
 Kapiti Research Station Farm,2026-11-11,chirps,8.37
-Kapiti Research Station Farm,2026-11-12,chirps,15.24
-Kapiti Research Station Farm,2026-11-13,chirps,9.2
-Kapiti Research Station Farm,2026-11-14,chirps,1.46
-Kapiti Research Station Farm,2026-11-15,chirps,10.73
-Kapiti Research Station Farm,2026-11-16,chirps,5.68
-Kapiti Research Station Farm,2026-11-17,chirps,2.0
-Kapiti Research Station Farm,2026-11-18,chirps,0.01
-Kapiti Research Station Farm,2026-11-19,chirps,0.0
-Kapiti Research Station Farm,2026-11-20,chirps,0.33
-Kapiti Research Station Farm,2026-11-21,chirps,16.71
-Kapiti Research Station Farm,2026-11-22,chirps,0.0
-Kapiti Research Station Farm,2026-11-23,chirps,0.02
-Kapiti Research Station Farm,2026-11-24,chirps,0.33
-Kapiti Research Station Farm,2026-11-25,chirps,0.0
-Kapiti Research Station Farm,2026-11-26,chirps,2.05
-Kapiti Research Station Farm,2026-11-27,chirps,1.75
-Kapiti Research Station Farm,2026-11-28,chirps,0.4
-Kapiti Research Station Farm,2026-11-29,chirps,0.1
-Kapiti Research Station Farm,2026-11-30,chirps,0.1
 Kapiti Research Station Farm,2026-09-01,arc2,0.0
 Kapiti Research Station Farm,2026-09-02,arc2,0.0
 Kapiti Research Station Farm,2026-09-03,arc2,0.0
@@ -3206,6 +3135,7 @@ Kapiti Research Station Farm,2026-12-03,arc2,0.0
 Kapiti Research Station Farm,2026-12-04,arc2,0.0
 Kapiti Research Station Farm,2026-12-05,arc2,0.0
 Kapiti Research Station Farm,2026-12-06,arc2,3.89
+Kapiti Research Station Farm,2026-12-07,arc2,1.13
 Kapiti Research Station Farm,2026-09-01,tamsat,0.0
 Kapiti Research Station Farm,2026-09-02,tamsat,0.0
 Kapiti Research Station Farm,2026-09-03,tamsat,0.0
@@ -3399,6 +3329,7 @@ Kapiti Research Station Farm,2026-12-03,pdirnow,0.0
 Kapiti Research Station Farm,2026-12-04,pdirnow,0.0
 Kapiti Research Station Farm,2026-12-05,pdirnow,0.0
 Kapiti Research Station Farm,2026-12-06,pdirnow,0.0
+Kapiti Research Station Farm,2026-12-07,pdirnow,4.06
 Kapiti Research Station Farm,2026-09-01,imerg,0.0
 Kapiti Research Station Farm,2026-09-02,imerg,0.0
 Kapiti Research Station Farm,2026-09-03,imerg,0.0
@@ -3496,6 +3427,7 @@ Kapiti Research Station Farm,2026-12-03,imerg,0.0
 Kapiti Research Station Farm,2026-12-04,imerg,0.0
 Kapiti Research Station Farm,2026-12-05,imerg,0.0
 Kapiti Research Station Farm,2026-12-06,imerg,0.78
+Kapiti Research Station Farm,2026-12-07,imerg,4.29
 Kapiti Research Station Farm,2026-09-01,imerg_early,0.0
 Kapiti Research Station Farm,2026-09-02,imerg_early,0.0
 Kapiti Research Station Farm,2026-09-03,imerg_early,0.0
@@ -3593,6 +3525,7 @@ Kapiti Research Station Farm,2026-12-03,imerg_early,0.0
 Kapiti Research Station Farm,2026-12-04,imerg_early,0.0
 Kapiti Research Station Farm,2026-12-05,imerg_early,0.0
 Kapiti Research Station Farm,2026-12-06,imerg_early,0.55
+Kapiti Research Station Farm,2026-12-07,imerg_early,5.86
 Kapiti Research Station Farm,2026-09-01,imerg_gee,0.0
 Kapiti Research Station Farm,2026-09-02,imerg_gee,0.0
 Kapiti Research Station Farm,2026-09-03,imerg_gee,0.0
@@ -3685,6 +3618,7 @@ Kapiti Research Station Farm,2026-12-01,imerg_gee,0.0
 Kapiti Research Station Farm,2026-12-02,imerg_gee,0.53
 Kapiti Research Station Farm,2026-12-03,imerg_gee,0.0
 Kapiti Research Station Farm,2026-12-04,imerg_gee,0.0
+Kapiti Research Station Farm,2026-12-06,imerg_gee,0.86
 Kapiti Research Station Farm,2026-09-01,gsmap_gee,0.0
 Kapiti Research Station Farm,2026-09-02,gsmap_gee,0.0
 Kapiti Research Station Farm,2026-09-03,gsmap_gee,0.0
@@ -3774,6 +3708,7 @@ Kapiti Research Station Farm,2026-12-02,gsmap_gee,0.18
 Kapiti Research Station Farm,2026-12-03,gsmap_gee,0.0
 Kapiti Research Station Farm,2026-12-04,gsmap_gee,0.0
 Kapiti Research Station Farm,2026-12-05,gsmap_gee,0.0
+Kapiti Research Station Farm,2026-12-06,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-01,chirps,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-02,chirps,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-03,chirps,0.0
@@ -3846,25 +3781,6 @@ Kapiti Research Station Farm,2026-12-05,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-11-09,chirps,1.42
 "LiveMo LTD, Memerush, Kajiado",2026-11-10,chirps,3.26
 "LiveMo LTD, Memerush, Kajiado",2026-11-11,chirps,2.46
-"LiveMo LTD, Memerush, Kajiado",2026-11-12,chirps,5.24
-"LiveMo LTD, Memerush, Kajiado",2026-11-13,chirps,28.62
-"LiveMo LTD, Memerush, Kajiado",2026-11-14,chirps,0.02
-"LiveMo LTD, Memerush, Kajiado",2026-11-15,chirps,7.61
-"LiveMo LTD, Memerush, Kajiado",2026-11-16,chirps,4.88
-"LiveMo LTD, Memerush, Kajiado",2026-11-17,chirps,6.87
-"LiveMo LTD, Memerush, Kajiado",2026-11-18,chirps,0.04
-"LiveMo LTD, Memerush, Kajiado",2026-11-19,chirps,0.37
-"LiveMo LTD, Memerush, Kajiado",2026-11-20,chirps,0.5
-"LiveMo LTD, Memerush, Kajiado",2026-11-21,chirps,6.45
-"LiveMo LTD, Memerush, Kajiado",2026-11-22,chirps,8.79
-"LiveMo LTD, Memerush, Kajiado",2026-11-23,chirps,0.0
-"LiveMo LTD, Memerush, Kajiado",2026-11-24,chirps,0.0
-"LiveMo LTD, Memerush, Kajiado",2026-11-25,chirps,0.0
-"LiveMo LTD, Memerush, Kajiado",2026-11-26,chirps,0.54
-"LiveMo LTD, Memerush, Kajiado",2026-11-27,chirps,0.54
-"LiveMo LTD, Memerush, Kajiado",2026-11-28,chirps,0.54
-"LiveMo LTD, Memerush, Kajiado",2026-11-29,chirps,0.54
-"LiveMo LTD, Memerush, Kajiado",2026-11-30,chirps,0.54
 "LiveMo LTD, Memerush, Kajiado",2026-09-01,arc2,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-02,arc2,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-03,arc2,0.0
@@ -3961,6 +3877,7 @@ Kapiti Research Station Farm,2026-12-05,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-04,arc2,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-05,arc2,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-06,arc2,1.59
+"LiveMo LTD, Memerush, Kajiado",2026-12-07,arc2,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-01,tamsat,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-02,tamsat,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-03,tamsat,0.0
@@ -4154,6 +4071,7 @@ Kapiti Research Station Farm,2026-12-05,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-04,pdirnow,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-05,pdirnow,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-06,pdirnow,0.0
+"LiveMo LTD, Memerush, Kajiado",2026-12-07,pdirnow,0.55
 "LiveMo LTD, Memerush, Kajiado",2026-09-01,imerg,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-02,imerg,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-03,imerg,0.0
@@ -4251,6 +4169,7 @@ Kapiti Research Station Farm,2026-12-05,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-04,imerg,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-05,imerg,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-06,imerg,0.0
+"LiveMo LTD, Memerush, Kajiado",2026-12-07,imerg,3.84
 "LiveMo LTD, Memerush, Kajiado",2026-09-01,imerg_early,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-02,imerg_early,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-03,imerg_early,0.0
@@ -4348,6 +4267,7 @@ Kapiti Research Station Farm,2026-12-05,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-04,imerg_early,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-05,imerg_early,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-06,imerg_early,0.0
+"LiveMo LTD, Memerush, Kajiado",2026-12-07,imerg_early,0.86
 "LiveMo LTD, Memerush, Kajiado",2026-09-01,imerg_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-02,imerg_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-03,imerg_gee,0.0
@@ -4440,6 +4360,7 @@ Kapiti Research Station Farm,2026-12-05,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-02,imerg_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-03,imerg_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-04,imerg_gee,0.0
+"LiveMo LTD, Memerush, Kajiado",2026-12-06,imerg_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-01,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-02,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-09-03,gsmap_gee,0.0
@@ -4529,3 +4450,4 @@ Kapiti Research Station Farm,2026-12-05,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-03,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-04,gsmap_gee,0.0
 "LiveMo LTD, Memerush, Kajiado",2026-12-05,gsmap_gee,0.0
+"LiveMo LTD, Memerush, Kajiado",2026-12-06,gsmap_gee,0.0

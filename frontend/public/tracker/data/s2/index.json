@@ -1,6 +1,6 @@
 {
- "made": "2026-12-07T22:26+03:00",
- "through": "2026-12-07",
+ "made": "2026-12-09T01:01+03:00",
+ "through": "2026-12-09",
  "collection": "COPERNICUS/S2_SR_HARMONIZED",
  "clouds": "Cloud Score+ cs_cdf >= 0.6",
  "clear_min": 0.6,
@@ -56,9 +56,9 @@
    ],
    "hash": "c0f8e743a967",
    "file": "genco_ltd_maralal_samburu_farm.csv",
-   "views": 393,
+   "views": 394,
    "first": "2019-01-09",
-   "last": "2026-11-30",
+   "last": "2026-12-08",
    "complete": true
   },
   {

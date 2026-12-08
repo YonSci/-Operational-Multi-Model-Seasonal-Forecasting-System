@@ -1247,6 +1247,66 @@
      "days": 7
     }
    }
+  },
+  {
+   "run": "2026-12-08",
+   "file": "nwp_20261208.csv",
+   "models": {
+    "ecmwf_ens_median": {
+     "start": "2026-12-08",
+     "days": 15
+    },
+    "ecmwf_ifs025": {
+     "start": "2026-12-08",
+     "days": 15
+    },
+    "gem_global": {
+     "start": "2026-12-08",
+     "days": 10
+    },
+    "gfs_global": {
+     "start": "2026-12-08",
+     "days": 16
+    },
+    "icon_global": {
+     "start": "2026-12-08",
+     "days": 7
+    },
+    "ukmo_global_deterministic_10km": {
+     "start": "2026-12-08",
+     "days": 7
+    }
+   }
+  },
+  {
+   "run": "2026-12-09",
+   "file": "nwp_20261209.csv",
+   "models": {
+    "ecmwf_ens_median": {
+     "start": "2026-12-08",
+     "days": 15
+    },
+    "ecmwf_ifs025": {
+     "start": "2026-12-09",
+     "days": 14
+    },
+    "gem_global": {
+     "start": "2026-12-09",
+     "days": 9
+    },
+    "gfs_global": {
+     "start": "2026-12-09",
+     "days": 15
+    },
+    "icon_global": {
+     "start": "2026-12-09",
+     "days": 7
+    },
+    "ukmo_global_deterministic_10km": {
+     "start": "2026-12-09",
+     "days": 6
+    }
+   }
   }
  ]
 }
