@@ -126,7 +126,7 @@ export default function IndexSeries({ place }) {
           {ser && ser.points.length > 0 && (
             <>
               <div style={{ fontSize: 12.5, color: 'var(--text-body)' }}>
-                <strong>{ix.name}</strong> ({ix.purpose.toLowerCase()}), {p.label} {year}{inProgress ? ' so far' : ''}:
+                <strong>{ix.name}</strong>: {ix.purpose.toLowerCase()}. {p.label} {year}{inProgress ? ' so far' : ''}:
                 line and dots this year, dashed the mean of the other {ser.years} years, shaded the range of 8 in 10 of them.
               </div>
               <div style={{ width: '100%', height: 220 }}>

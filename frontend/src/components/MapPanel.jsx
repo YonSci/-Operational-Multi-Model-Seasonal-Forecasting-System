@@ -1060,8 +1060,11 @@ function farmLayers(map) {
   map.addSource('farm-draft', { type: 'geojson', data: FARM_EMPTY })
   map.addSource('farm-pt', { type: 'geojson', data: FARM_EMPTY })
   map.addLayer({ id: 'farm-cells-line', type: 'line', source: 'farm-cells', paint: { 'line-color': '#7c3aed', 'line-width': 1.5, 'line-dasharray': [3, 2] } })
-  map.addLayer({ id: 'farm-fill', type: 'fill', source: 'farm', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.25 } })
-  map.addLayer({ id: 'farm-line', type: 'line', source: 'farm', paint: { 'line-color': '#b45309', 'line-width': 2.5 } })
+  // the outline only: the satellite view of the field stays visible inside it (the fill stays, transparent, as the
+  // anchor the farm's own image is drawn under); a white edge under the line keeps it visible on dark imagery
+  map.addLayer({ id: 'farm-fill', type: 'fill', source: 'farm', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0 } })
+  map.addLayer({ id: 'farm-casing', type: 'line', source: 'farm', paint: { 'line-color': '#ffffff', 'line-width': 5, 'line-opacity': 0.85 } })
+  map.addLayer({ id: 'farm-line', type: 'line', source: 'farm', paint: { 'line-color': '#d97706', 'line-width': 2.5 } })
   map.addLayer({ id: 'farm-draft-line', type: 'line', source: 'farm-draft', filter: ['==', ['geometry-type'], 'LineString'],
                  paint: { 'line-color': '#b45309', 'line-width': 2, 'line-dasharray': [2, 1] } })
   map.addLayer({ id: 'farm-draft-pts', type: 'circle', source: 'farm-draft', filter: ['==', ['geometry-type'], 'Point'],
@@ -1088,13 +1091,12 @@ function showFarm(map, geometry, cells) {
       geometry: { type: 'Polygon', coordinates: [[[c.lon - h, c.lat - h], [c.lon + h, c.lat - h], [c.lon + h, c.lat + h], [c.lon - h, c.lat + h], [c.lon - h, c.lat - h]]] } })) })
   } catch (_) { /* the style is reloading: the effect redraws it */ }
 }
-// the farm's NDVI image (FarmSatellite) between the cell outlines and the farm outline; the farm's tint is off meanwhile
+// the farm's NDVI image (FarmSatellite) between the cell outlines and the farm outline
 function showFarmImage(map, image) {
   try {
     if (!image) {
       if (map.getLayer('farm-img')) map.removeLayer('farm-img')
       if (map.getSource('farm-img')) map.removeSource('farm-img')
-      if (map.getLayer('farm-fill')) map.setPaintProperty('farm-fill', 'fill-opacity', 0.25)
       return
     }
     farmLayers(map)
@@ -1104,7 +1106,6 @@ function showFarmImage(map, image) {
       map.addSource('farm-img', { type: 'image', url: image.url, coordinates: image.coordinates })
       map.addLayer({ id: 'farm-img', type: 'raster', source: 'farm-img', paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, 'farm-fill')
     }
-    map.setPaintProperty('farm-fill', 'fill-opacity', 0)
   } catch (_) { /* the style is reloading: the effect redraws it */ }
 }
 // the colour bar of the vegetation index drawn on the farm (FarmSatellite), over the map
@@ -1114,7 +1115,7 @@ function FarmIndexLegend({ lg, brd }) {
          style={{pointerEvents:'auto',background:'var(--bg-surface)',border:brd,borderRadius:10,boxShadow:'0 4px 14px rgba(0,0,0,0.25)',
                  padding:'6px 10px',width:230,maxWidth:'100%',display:'flex',flexDirection:'column',gap:3}}>
       <div style={{fontSize:12,fontWeight:700,color:'var(--text-primary)'}}>{lg.name} on the farm
-        <span style={{fontWeight:400,color:'var(--text-secondary)'}}> ({lg.purpose.toLowerCase()})</span></div>
+        <span style={{fontWeight:400,color:'var(--text-secondary)'}}>: {lg.purpose.toLowerCase()}</span></div>
       <div style={{height:10,borderRadius:3,background:`linear-gradient(90deg, ${lg.stops})`}}/>
       <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:'var(--text-secondary)'}}>
         <span>{lg.lo} {lg.low}</span><span>{lg.mid}</span><span>{lg.hi} {lg.high}</span>
@@ -1185,6 +1186,16 @@ export default function MapPanel({
   // farm boundaries: the outline being drawn (corners as [lon, lat])
   const farmDrawRef = useRef({ on: false, pts: [], done: null })
   const [farmPts, setFarmPts] = useState(0)
+  // the farm as last rendered: redrawn by the style's own load callback after a basemap change (a style change
+  // drops every source; the mapReady effects alone missed it when the reload was quick, and the farm was lost)
+  const farmRef = useRef(farm)
+  farmRef.current = farm
+  const redrawFarm = map => {
+    const f = farmRef.current
+    showFarm(map, f?.geometry ?? null, f?.cells)
+    showFarmImage(map, f?.image ?? null)
+    showFarmDraft(map, farmDrawRef.current.pts)
+  }
   const finishFarm = () => {
     const d = farmDrawRef.current
     if (d.pts.length < 3) return
@@ -1462,6 +1473,7 @@ export default function MapPanel({
         }
         try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
         applyBoundaryLayers(map, boundaryDataRef.current, showAdmin0Ref.current, showAdmin1Ref.current, darkRef.current)
+        redrawFarm(map)
         setMapReady(true)
       }, showStationsRef.current)
     })
@@ -1660,6 +1672,7 @@ export default function MapPanel({
         }
         try{ map.setPaintProperty('forecast-img','raster-opacity',forecastOpacity()) }catch(_){}
         applyBoundaryLayers(map, boundaryDataRef.current, showAdmin0Ref.current, showAdmin1Ref.current, darkRef.current)
+        redrawFarm(map)   // above the forecast layer: added after it
       }, showStationsRef.current)
     })
   },[basemapId])

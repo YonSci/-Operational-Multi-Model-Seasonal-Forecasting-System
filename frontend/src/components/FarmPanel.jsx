@@ -94,17 +94,48 @@ function Row({ k, v, note }) {
     </div>
   )
 }
-const H = ({ children }) => <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-text)', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: 8 }}>{children}</div>
-
-function CropBlock({ name, c }) {
-  if (!c) return null
+// a section of the cell card: a short title, then where the numbers come from on a line of its own
+function H({ children, meta }) {
   return (
-    <>
-      <Row k={`${name}: yield, median`} v={`${c.median_t_ha.toFixed(1)} t/ha`} note={`(normal ${c.normal_median_t_ha.toFixed(1)})`}/>
-      <Row k={`${name}: mean yield`} v={`${c.pct_normal}% of normal`}/>
-      <Row k={`${name}: chance of crop failure`} v={pct(c.p_failure)} note={`(normal ${pct(c.normal_p_failure)})`}/>
-      <Row k={`${name}: typical sowing date`} v={fd(c.sowing_median)} note={c.not_sown ? `(${pct(c.not_sown)} of members not sown)` : ''}/>
-    </>
+    <div style={{ marginTop: 10, marginBottom: 2 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-text)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{children}</div>
+      {meta && <div style={{ ...lbl, fontSize: 11.5 }}>{meta}</div>}
+    </div>
+  )
+}
+
+// the two crop models side by side: one row per measure, the normal under each value
+function CropTable({ aq, ds }) {
+  const cols = [['AquaCrop', aq], ['DSSAT', ds]].filter(([, c]) => c)
+  const rows = [
+    ['Median yield', c => `${c.median_t_ha.toFixed(1)} t/ha`, c => `normal ${c.normal_median_t_ha.toFixed(1)}`],
+    ['Mean yield', c => `${c.pct_normal}%`, () => 'of normal'],
+    ['Chance of crop failure', c => pct(c.p_failure), c => `normal ${pct(c.normal_p_failure)}`],
+    ['Typical sowing date', c => fd(c.sowing_median), c => (c.not_sown ? `${pct(c.not_sown)} not sown` : '')],
+  ]
+  const cell = { padding: '4px 6px', borderTop: '1px solid var(--border-primary)', verticalAlign: 'top' }
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, lineHeight: 1.35 }}>
+      <thead>
+        <tr>
+          <th scope="col" style={{ ...cell, borderTop: 0, textAlign: 'left', fontWeight: 400, ...lbl }}><span className="sr-only">Measure</span></th>
+          {cols.map(([m]) => <th key={m} scope="col" style={{ ...cell, borderTop: 0, textAlign: 'right', color: 'var(--heading)' }}>{m}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([k, v, note]) => (
+          <tr key={k}>
+            <th scope="row" style={{ ...cell, textAlign: 'left', fontWeight: 400, color: 'var(--text-meta)' }}>{k}</th>
+            {cols.map(([m, c]) => (
+              <td key={m} style={{ ...cell, textAlign: 'right' }}>
+                <div style={{ fontWeight: 600, color: 'var(--heading)' }}>{v(c)}</div>
+                {note(c) && <div style={{ ...lbl, fontSize: 11.5 }}>{note(c)}</div>}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
@@ -120,55 +151,57 @@ function CellCard({ c, i, n, data }) {
   const nDet = nOnset.filter(p => g[`${p}_onset_detected`] === '1').length
   const obsTo = data.products?.chirps?.latest_data
   const v = data.veg?.get(cellKey(c.lat, c.lon))
+  const sign = x => `${x > 0 ? '+' : ''}${x.toFixed(1)}`
   return (
-    <section style={card} aria-label={`Forecast cell ${i + 1}`}>
+    <section style={card} aria-label={n > 1 ? `Forecast cell ${i + 1} of ${n}` : "Forecast for the farm's area"}>
       <div style={{ fontWeight: 700, color: 'var(--heading)', fontSize: 14 }}>
-        {n > 1 ? `Cell ${i + 1} of ${n}: ` : 'Forecast cell: '}{latLon(c.lat, c.lon)}
+        {n > 1 ? `Forecast cell ${i + 1} of ${n}` : "Forecast for the farm's area"}
       </div>
-      <div style={{ ...lbl, marginBottom: 4 }}>
-        {Math.round(c.share * 100)}% of the farm ({ha(c.ha)}); the cell is about {Math.round(c.km2)} km2
-        {data.crop?.aq.get(c.id) ? `, ${aq.county} County` : ''}
+      <div style={lbl}>
+        The 0.25-degree cell at {latLon(c.lat, c.lon)}{aq ? `, ${aq.county} County` : ''}: about {Math.round(c.km2)} sq km,
+        holding {Math.round(c.share * 100)}% of the farm ({ha(c.ha)}).
       </div>
-      {!g && !models && !aq && !v && <p style={{ margin: 0, fontSize: 13 }}>No published products for this cell: it lies outside the Kenya forecast area.</p>}
+      {!g && !models && !aq && !v && <p style={{ margin: '6px 0 0', fontSize: 13 }}>No published products for this cell: it lies outside the Kenya forecast area.</p>}
       {g && (
         <>
-          <H>Rain so far</H>
-          <Row k={`Since 1 Oct (CHIRPS, to ${fd(obsTo)})`} v={mm(num(g.chirps_total_mm))} note={num(g.chirps_pct_normal) != null ? `(${Math.round(num(g.chirps_pct_normal))}% of normal)` : ''}/>
-          {nOnset.length > 0 && <Row k="Satellite products showing a planting onset" v={`${nDet} of ${nOnset.length}`}/>}
+          <H meta={`CHIRPS, 1 Oct to ${fd(obsTo)}`}>Rain so far</H>
+          <Row k="Total" v={mm(num(g.chirps_total_mm))} note={num(g.chirps_pct_normal) != null ? `(${Math.round(num(g.chirps_pct_normal))}% of normal)` : ''}/>
+          {nOnset.length > 0 && <Row k="Rainfall products that detect a planting onset" v={`${nDet} of ${nOnset.length}`}/>}
         </>
       )}
-      {(g?.ens_p_event_7d || runs.length > 0) && <H>Next days</H>}
-      {g && num(g.ens_p_event_7d) != null && <Row k="Chance of planting rains within 7 days (ECMWF ensemble)" v={pct(num(g.ens_p_event_7d))}/>}
+      {(num(g?.ens_p_event_7d) != null || runs.length > 0) && (
+        <H meta={[num(g?.ens_p_event_7d) != null && 'Chances: ECMWF ensemble', d7.length > 0 && `rain: ${d7.length} weather models (0.5-degree cells) from ${fd(fcFrom)}`].filter(Boolean).join('; ')}>
+          Next days</H>
+      )}
+      {g && num(g.ens_p_event_7d) != null && <Row k="Chance of planting rains within 7 days" v={pct(num(g.ens_p_event_7d))}/>}
       {g && num(g.ens_p_onset_15d) != null && <Row k="Chance of a planting onset within 15 days" v={pct(num(g.ens_p_onset_15d))}/>}
       {d7.length > 0 && (
-        <Row k={`Rain in the next 7 days (${d7.length} weather models, 0.5-degree cell, from ${fd(fcFrom)})`}
-             v={`${Math.round(median(d7))} mm`} note={`(range ${Math.round(Math.min(...d7))}-${Math.round(Math.max(...d7))})`}/>
+        <Row k="Rain in the next 7 days" v={`${Math.round(median(d7))} mm`} note={`(models ${Math.round(Math.min(...d7))}-${Math.round(Math.max(...d7))})`}/>
       )}
       {dEnd.length > 0 && (
-        <Row k={`Rain to ${fd(fcTo)}`} v={`${Math.round(median(dEnd))} mm`} note={`(range ${Math.round(Math.min(...dEnd))}-${Math.round(Math.max(...dEnd))})`}/>
+        <Row k={`Rain to ${fd(fcTo)}`} v={`${Math.round(median(dEnd))} mm`} note={`(models ${Math.round(Math.min(...dEnd))}-${Math.round(Math.max(...dEnd))})`}/>
       )}
       {v && num(v.ndvi) != null && (
         <>
-          <H>Cropland greenness (Sentinel-2, {fd(v.window_start)} to {fd(v.window_end)})</H>
-          <Row k="NDVI of the cell's cropland" v={num(v.ndvi).toFixed(2)}
-               note={num(v.base_mean) != null ? `(past years ${num(v.base_mean).toFixed(2)})` : ''}/>
-          {num(v.z) != null && <Row k="Against the same weeks of past years" v={`${num(v.z) > 0 ? '+' : ''}${num(v.z).toFixed(1)} SD`}
-                                    note={`(greener than in ${v.lower_years} of ${v.years})`}/>}
+          <H meta={`Sentinel-2, cropland in the cell, ${fd(v.window_start)} to ${fd(v.window_end)}`}>Cropland greenness</H>
+          <Row k="NDVI" v={num(v.ndvi).toFixed(2)} note={num(v.base_mean) != null ? `(past years ${num(v.base_mean).toFixed(2)})` : ''}/>
+          {num(v.z) != null && <Row k="Against the same weeks of past years" v={`greener than in ${v.lower_years} of ${v.years}`}
+                                    note={`(${sign(num(v.z))} SD)`}/>}
         </>
       )}
       {g && num(g.season_p_early) != null && (
         <>
-          <H>Season: planting onset (ECMWF SEAS5 1 Oct with observed rain)</H>
-          <Row k="Chance of an early onset" v={pct(num(g.season_p_early))}/>
-          <Row k="Chance of a late onset" v={pct(num(g.season_p_late))}/>
+          <H meta="ECMWF SEAS5 from 1 Oct, with the rain observed since">Season outlook: planting onset</H>
+          <Row k="Chance of an early onset (earliest third of past years)" v={pct(num(g.season_p_early))}/>
+          <Row k="Chance of a late onset (latest third)" v={pct(num(g.season_p_late))}/>
           <Row k="Skill in past seasons (RPSS; above 0 beats the normal)" v={num(g.season_rpss_val) == null ? 'n/a' : num(g.season_rpss_val).toFixed(2)}/>
         </>
       )}
       {data.crop && (
         <>
-          <H>Crop outlook: {data.crop.meta.variety_label}, sown at the {data.crop.meta.rule_label}</H>
+          <H meta={`${data.crop.meta.variety_label}, sown at the ${data.crop.meta.rule_label}`}>Crop outlook</H>
           {aq || ds
-            ? <><CropBlock name="AquaCrop" c={aq}/><CropBlock name="DSSAT" c={ds}/></>
+            ? <CropTable aq={aq} ds={ds}/>
             : <p style={{ margin: 0, fontSize: 13 }}>No crop outlook for this cell: the map covers cells with at least {data.crop.meta.min_ha} ha of rainfed maize.</p>}
         </>
       )}
@@ -187,6 +220,9 @@ function StatusCard({ farm, data, sat }) {
   const st = farmStatus({ grid: data.grid?.get(cellKey(c.lat, c.lon)), aq: data.crop?.aq.get(c.id), ds: data.crop?.ds.get(c.id),
                           veg: data.veg?.get(cellKey(c.lat, c.lon)), sat })
   const [fg, bg] = STATUS_COLOUR[st.status]
+  const flagged = st.signals.filter(x => x.level !== 'normal').map(x => x.name.toLowerCase())
+  const summary = st.status === 'insufficient' ? 'Not enough information yet to judge this farm.'
+    : flagged.length ? `To check: ${flagged.join(', ')}.` : `Nothing flagged in the ${st.used} signals.`
   return (
     <section aria-label="Farm status" style={{ ...card, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -194,16 +230,21 @@ function StatusCard({ farm, data, sat }) {
         <span style={{ background: bg, color: fg, border: `1px solid ${fg}`, borderRadius: 999, padding: '2px 10px', fontWeight: 700, fontSize: 13 }}>
           {STATUS_LABEL[st.status]}</span>
       </div>
-      {st.signals.map(x => (
-        <div key={x.name} style={{ display: 'flex', gap: 8, fontSize: 13, lineHeight: 1.45 }}>
-          <span style={{ minWidth: 74, fontWeight: 700, color: STATUS_COLOUR[x.level][0] }}>{LEVEL_WORD[x.level]}</span>
-          <span><strong style={{ color: 'var(--heading)' }}>{x.name}:</strong> {x.text}</span>
-        </div>
-      ))}
+      <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.45, color: 'var(--heading)' }}>{summary}</p>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+        {st.signals.map(x => (
+          <li key={x.name} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, lineHeight: 1.45 }}>
+            <span style={{ flex: '0 0 74px', textAlign: 'center', fontSize: 11.5, fontWeight: 700, borderRadius: 999, padding: '1px 0',
+                           color: STATUS_COLOUR[x.level][0], background: STATUS_COLOUR[x.level][1], border: `1px solid ${STATUS_COLOUR[x.level][0]}` }}>
+              {LEVEL_WORD[x.level]}</span>
+            <span><strong style={{ color: 'var(--heading)' }}>{x.name}:</strong> {x.text}</span>
+          </li>
+        ))}
+      </ul>
       <p style={{ margin: 0, ...lbl, lineHeight: 1.5 }}>
-        {st.status === 'insufficient' ? 'Too few signals for this place to set a status. ' : `Based on ${st.used} signal${st.used === 1 ? '' : 's'}. `}
-        {!sat?.latest && "Check the crop health below to add the farm's own satellite view. "}
-        A status points to what to check; it is not a forecast of the harvest.
+        {st.status === 'insufficient' ? 'Too few signals here to set a status. ' : `From ${st.used} signal${st.used === 1 ? '' : 's'} for the farm's area. `}
+        {!sat?.latest && "Check crop health below to add the farm's own satellite view. "}
+        The status says what to look at; it is not a harvest forecast.
       </p>
       <details style={{ fontSize: 12.5, lineHeight: 1.5 }}>
         <summary style={{ cursor: 'pointer', color: 'var(--accent-text)' }}>How the status is set</summary>
@@ -233,11 +274,11 @@ function FarmDetail({ farm, country, data, onRename, onDownload, onZoom, onDelet
                  style={{ background: 'var(--select-bg)', color: 'var(--heading)', border: '1px solid var(--border-primary)', borderRadius: 6, padding: '5px 7px', fontSize: 13 }}/></label>
         <Row k="Area" v={ha(farm.ha)}/>
         <Row k="Centre" v={latLon(farm.centre[1], farm.centre[0])}/>
-        <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.5 }}>
-          The forecasts are made for 0.25-degree cells (about 28 km across), not for single farms.
+        <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.5, color: 'var(--text-meta)' }}>
+          Forecasts are made for 0.25-degree cells (about 28 km across), not for single farms.
           {cells.length === 1
-            ? ` This farm lies in one cell and covers ${(100 * farm.ha / (cells[0].km2 * 100)).toPrecision(2)}% of it: the products below describe the whole cell.`
-            : ` This farm spans ${cells.length} cells; each is shown on its own, because averaging their chances would not give the chance for the farm.`}
+            ? ` This farm covers ${(100 * farm.ha / (cells[0].km2 * 100)).toPrecision(2)}% of its cell, so the forecast figures describe the whole cell.`
+            : ` This farm spans ${cells.length} cells; each is shown on its own, because averaging their chances would not give the farm's chance.`}
           {' '}The charts on the page now show the farm&apos;s centre.
         </p>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -247,16 +288,18 @@ function FarmDetail({ farm, country, data, onRename, onDownload, onZoom, onDelet
         </div>
       </div>
       <StatusCard farm={farm} data={data} sat={sat}/>
-      <FarmSatellite key={farm.id} farm={farm} onImage={onImage} onResult={setSat}/>
-      <IndexSeries key={`series-${farm.id}`} place={seriesPlace}/>
-      <FarmOnline key={`online-${farm.id}`} farm={farm} country={country} onLinked={onLinked} Simulation={FarmRun}/>
       {outside && <p style={{ margin: 0, fontSize: 13, color: 'var(--caution-text)' }}>Forecast products for farms are published for Kenya&apos;s Short Rains so far.</p>}
       {data.loading && <p style={lbl}>Loading the published products...</p>}
       {!data.loading && cells.map((c, i) => <CellCard key={c.id} c={c} i={i} n={cells.length} data={data}/>)}
-      <p style={{ margin: 0, ...lbl, lineHeight: 1.5 }}>
-        Kenya Short Rains 2026 products, as published on the site today. Rain so far and the next days come from the rainfall tracker; the
-        season and crop outlooks from the 1 Oct ECMWF run with the latest observed rain. A cell&apos;s chances are not the chances for one field.
-      </p>
+      {!data.loading && (
+        <p style={{ margin: 0, ...lbl, lineHeight: 1.5 }}>
+          Kenya Short Rains 2026 products as published on the site today: rain so far and the next days from the rainfall tracker,
+          the season and crop outlooks from the 1 Oct ECMWF run with the rain observed since. A cell&apos;s chances are not those of one field.
+        </p>
+      )}
+      <FarmSatellite key={farm.id} farm={farm} onImage={onImage} onResult={setSat}/>
+      <IndexSeries key={`series-${farm.id}`} place={seriesPlace}/>
+      <FarmOnline key={`online-${farm.id}`} farm={farm} country={country} onLinked={onLinked} Simulation={FarmRun}/>
     </div>
   )
 }
@@ -303,10 +346,9 @@ export default function FarmPanel({ farms, selectedId, onSelect, onAdd, onUpdate
       </header>
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-          Draw your farm on the map or upload its boundary, then see the forecasts and crop outlook for the area it lies in.
-          Farms are kept in this browser only; the boundary is never sent anywhere. While this panel is open the map shows
-          satellite imagery with place names, so field edges can be seen; the buttons at the bottom left of the map change it or
-          bring back the forecast layer.
+          Draw your farm on the map or upload its boundary to see the forecasts and crop outlook for the area around it.
+          Farms are kept in this browser only. While this panel is open the map shows satellite imagery; the buttons at the
+          bottom left of the map change the basemap or show the forecast layer.
         </p>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button type="button" style={btnPrimary} onClick={onDraw}>Draw a farm on the map</button>
