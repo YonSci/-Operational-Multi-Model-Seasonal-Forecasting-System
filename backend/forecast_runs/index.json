@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-09T00:39+03:00",
+ "updated": "2026-12-09T03:49+03:00",
  "runs": [
   {
    "source": "mr-ecmwf_ens_median",
@@ -1523,18 +1523,18 @@
    "source": "mr-ecmwf_ens_median",
    "kind": "medium",
    "run": "2026-12-09",
-   "obs_end": "2026-11-11",
+   "obs_end": "2026-12-05",
    "segments": [
     {
      "kind": "obs",
      "label": "Observed rainfall (CHIRPS)",
      "start": "2026-09-01",
-     "end": "2026-11-11"
+     "end": "2026-12-05"
     },
     {
      "kind": "gap",
      "label": "Weather forecast for the day (ECMWF extended range, day 1)",
-     "start": "2026-11-12",
+     "start": "2026-12-06",
      "end": "2026-12-08"
     },
     {
@@ -1551,7 +1551,7 @@
     }
    ],
    "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
-   "created": "2026-12-09T00:38+03:00",
+   "created": "2026-12-09T03:48+03:00",
    "model_label": "ECMWF ENS",
    "members": "ensemble",
    "file": "mr-ecmwf_ens_median_20261209.npz"
@@ -3072,18 +3072,18 @@
    "source": "mr-ecmwf_ifs025",
    "kind": "medium",
    "run": "2026-12-09",
-   "obs_end": "2026-11-11",
+   "obs_end": "2026-12-05",
    "segments": [
     {
      "kind": "obs",
      "label": "Observed rainfall (CHIRPS)",
      "start": "2026-09-01",
-     "end": "2026-11-11"
+     "end": "2026-12-05"
     },
     {
      "kind": "gap",
      "label": "Weather forecast for the day (ECMWF extended range, day 1)",
-     "start": "2026-11-12",
+     "start": "2026-12-06",
      "end": "2026-12-08"
     },
     {
@@ -3100,7 +3100,7 @@
     }
    ],
    "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
-   "created": "2026-12-09T00:38+03:00",
+   "created": "2026-12-09T03:48+03:00",
    "model_label": "ECMWF IFS (HRES)",
    "members": "deterministic, repeated in every member",
    "file": "mr-ecmwf_ifs025_20261209.npz"
@@ -4559,18 +4559,18 @@
    "source": "mr-gem_global",
    "kind": "medium",
    "run": "2026-12-09",
-   "obs_end": "2026-11-11",
+   "obs_end": "2026-12-05",
    "segments": [
     {
      "kind": "obs",
      "label": "Observed rainfall (CHIRPS)",
      "start": "2026-09-01",
-     "end": "2026-11-11"
+     "end": "2026-12-05"
     },
     {
      "kind": "gap",
      "label": "Weather forecast for the day (ECMWF extended range, day 1)",
-     "start": "2026-11-12",
+     "start": "2026-12-06",
      "end": "2026-12-08"
     },
     {
@@ -4587,7 +4587,7 @@
     }
    ],
    "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
-   "created": "2026-12-09T00:38+03:00",
+   "created": "2026-12-09T03:48+03:00",
    "model_label": "GDPS",
    "members": "deterministic, repeated in every member",
    "file": "mr-gem_global_20261209.npz"
@@ -6108,18 +6108,18 @@
    "source": "mr-gfs_global",
    "kind": "medium",
    "run": "2026-12-09",
-   "obs_end": "2026-11-11",
+   "obs_end": "2026-12-05",
    "segments": [
     {
      "kind": "obs",
      "label": "Observed rainfall (CHIRPS)",
      "start": "2026-09-01",
-     "end": "2026-11-11"
+     "end": "2026-12-05"
     },
     {
      "kind": "gap",
      "label": "Weather forecast for the day (ECMWF extended range, day 1)",
-     "start": "2026-11-12",
+     "start": "2026-12-06",
      "end": "2026-12-08"
     },
     {
@@ -6136,7 +6136,7 @@
     }
    ],
    "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
-   "created": "2026-12-09T00:38+03:00",
+   "created": "2026-12-09T03:48+03:00",
    "model_label": "GFS",
    "members": "deterministic, repeated in every member",
    "file": "mr-gfs_global_20261209.npz"
@@ -7595,18 +7595,18 @@
    "source": "mr-icon_global",
    "kind": "medium",
    "run": "2026-12-09",
-   "obs_end": "2026-11-11",
+   "obs_end": "2026-12-05",
    "segments": [
     {
      "kind": "obs",
      "label": "Observed rainfall (CHIRPS)",
      "start": "2026-09-01",
-     "end": "2026-11-11"
+     "end": "2026-12-05"
     },
     {
      "kind": "gap",
      "label": "Weather forecast for the day (ECMWF extended range, day 1)",
-     "start": "2026-11-12",
+     "start": "2026-12-06",
      "end": "2026-12-08"
     },
     {
@@ -7623,7 +7623,7 @@
     }
    ],
    "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
-   "created": "2026-12-09T00:38+03:00",
+   "created": "2026-12-09T03:49+03:00",
    "model_label": "ICON",
    "members": "deterministic, repeated in every member",
    "file": "mr-icon_global_20261209.npz"
@@ -9045,18 +9045,18 @@
    "source": "mr-ukmo_global_deterministic_10km",
    "kind": "medium",
    "run": "2026-12-09",
-   "obs_end": "2026-11-11",
+   "obs_end": "2026-12-05",
    "segments": [
     {
      "kind": "obs",
      "label": "Observed rainfall (CHIRPS)",
      "start": "2026-09-01",
-     "end": "2026-11-11"
+     "end": "2026-12-05"
     },
     {
      "kind": "gap",
      "label": "Weather forecast for the day (ECMWF extended range, day 1)",
-     "start": "2026-11-12",
+     "start": "2026-12-06",
      "end": "2026-12-08"
     },
     {
@@ -9073,7 +9073,7 @@
     }
    ],
    "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
-   "created": "2026-12-09T00:39+03:00",
+   "created": "2026-12-09T03:49+03:00",
    "model_label": "UKMO Global",
    "members": "deterministic, repeated in every member",
    "file": "mr-ukmo_global_deterministic_10km_20261209.npz"
@@ -10750,18 +10750,18 @@
    "source": "s2s-ecmwf",
    "kind": "s2s",
    "run": "2026-12-08",
-   "obs_end": "2026-11-11",
+   "obs_end": "2026-12-05",
    "segments": [
     {
      "kind": "obs",
      "label": "Observed rainfall (CHIRPS)",
      "start": "2026-09-01",
-     "end": "2026-11-11"
+     "end": "2026-12-05"
     },
     {
      "kind": "gap",
      "label": "Weather forecast for the day (ECMWF extended range, day 1)",
-     "start": "2026-11-12",
+     "start": "2026-12-06",
      "end": "2026-12-07"
     },
     {
@@ -10778,7 +10778,7 @@
     }
    ],
    "bias_correction": "ENS: provisional (SEAS5 October-start quantile mapping for the same valid day); extended range: reforecast (11 reforecast model-version dates on disk)",
-   "created": "2026-12-09T00:36+03:00",
+   "created": "2026-12-09T03:48+03:00",
    "model_label": "ECMWF ENS + extended range",
    "members": "ensemble",
    "file": "s2s-ecmwf_20261208.npz"
@@ -12060,18 +12060,18 @@
    "source": "s2s-gefs",
    "kind": "s2s",
    "run": "2026-12-07",
-   "obs_end": "2026-11-11",
+   "obs_end": "2026-12-05",
    "segments": [
     {
      "kind": "obs",
      "label": "Observed rainfall (CHIRPS)",
      "start": "2026-09-01",
-     "end": "2026-11-11"
+     "end": "2026-12-05"
     },
     {
      "kind": "gap",
      "label": "Weather forecast for the day (ECMWF extended range, day 1)",
-     "start": "2026-11-12",
+     "start": "2026-12-06",
      "end": "2026-12-06"
     },
     {
@@ -12082,7 +12082,7 @@
     }
    ],
    "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
-   "created": "2026-12-09T00:37+03:00",
+   "created": "2026-12-09T03:48+03:00",
    "model_label": "NOAA GEFS 35-day",
    "members": "ensemble",
    "file": "s2s-gefs_20261207.npz"
