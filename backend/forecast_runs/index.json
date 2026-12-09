@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-09T03:49+03:00",
+ "updated": "2026-12-09T20:34+03:00",
  "runs": [
   {
    "source": "mr-ecmwf_ens_median",
@@ -12086,6 +12086,37 @@
    "model_label": "NOAA GEFS 35-day",
    "members": "ensemble",
    "file": "s2s-gefs_20261207.npz"
+  },
+  {
+   "source": "s2s-gefs",
+   "kind": "s2s",
+   "run": "2026-12-08",
+   "obs_end": "2026-12-05",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-05"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-06",
+     "end": "2026-12-07"
+    },
+    {
+     "kind": "fc",
+     "label": "NOAA GEFS 35-day, run 2026-12-08",
+     "start": "2026-12-08",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-09T20:34+03:00",
+   "model_label": "NOAA GEFS 35-day",
+   "members": "ensemble",
+   "file": "s2s-gefs_20261208.npz"
   }
  ]
 }
