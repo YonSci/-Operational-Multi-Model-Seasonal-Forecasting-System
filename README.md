@@ -2,6 +2,8 @@
 
 ## Probabilistic & Deterministic Forecasts of Rainfall Onset (ONS), Cessation (CESS), and Season Length (SL) for East Africa (Kenya & Ethiopia)
 
+[![CI](https://github.com/YonSci/-Operational-Multi-Model-Seasonal-Forecasting-System/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/YonSci/-Operational-Multi-Model-Seasonal-Forecasting-System/actions/workflows/ci.yml)
+[![Crop engine tests](https://github.com/YonSci/-Operational-Multi-Model-Seasonal-Forecasting-System/actions/workflows/crop-engine-tests.yml/badge.svg?branch=main)](https://github.com/YonSci/-Operational-Multi-Model-Seasonal-Forecasting-System/actions/workflows/crop-engine-tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB.svg)](https://reactjs.org/)
@@ -412,6 +414,19 @@ Pushing to `main` triggers `.github/workflows/deploy-pages.yml`, building the Vi
 ```bash
 docker compose -f docker/docker-compose.yml up -d --build
 ```
+
+### Tests and continuous integration
+
+| Suite | Command | Runs in GitHub Actions |
+| :--- | :--- | :--- |
+| Crop engine (unit, contract, regression) | `python -m pytest crop_engine/tests -q` | `crop-engine-tests.yml`: pull requests and pushes touching the engine, scripts or config; daily on `main` |
+| Backend API (FastAPI TestClient, committed demo arrays and tracker data) | `cd backend && python -m pytest tests -q` | `ci.yml`: every pull request, pushes to `main`, daily on `main` |
+| Frontend production build | `cd frontend && npm run build` | `ci.yml` (and `deploy-pages.yml` on `main`) |
+| ASCII in added JS/JSX lines (OXC rule) | `python scripts/check_ascii_added.py origin/main` | `ci.yml`, pull requests |
+
+`python scripts/ci_status.py` prints the newest result of every workflow on `main` and exits non-zero when one failed
+or when a test workflow has not run for 36 hours (both test workflows run daily, so an old result means the schedule
+stopped). Tests that need the full NetCDF archive, the SoilGrids file or DSSAT skip themselves in CI.
 
 ---
 

@@ -1,0 +1,71 @@
+name: CI
+
+# The rest of the test suite beside crop-engine-tests.yml: the backend API tests (FastAPI TestClient on the committed
+# demo arrays and tracker data; tests that need the full NetCDF archive skip themselves), the frontend production
+# build, and the ASCII rule for added JS/JSX lines (CLAUDE.md, "OXC Parser Rules"). Runs on pull requests, on pushes
+# to main, and once a day on main so its latest result is checked even on days without a code change (the daily data
+# pushes change what the backend tests read).
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+    paths-ignore: ["**.md", "docs/**", "outputs/**"]
+  schedule:
+    - cron: "17 3 * * *"          # 06:17 EAT, after the nightly update has published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"          # as docker/Dockerfile.backend
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest httpx
+      - name: Test
+        working-directory: backend
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        run: python -m pytest tests -q -p no:cacheprovider
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci || npm install --legacy-peer-deps
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  ascii:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Added JS/JSX lines are ASCII
+        run: python scripts/check_ascii_added.py "origin/${{ github.base_ref }}"
