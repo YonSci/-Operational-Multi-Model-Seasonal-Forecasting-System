@@ -47,6 +47,8 @@ def create(body: WatchIn):
         return watches.create(body.model_dump())
     except ValueError as e:
         raise HTTPException(400, str(e))
+    except RuntimeError as e:                              # storage errors (e.g. the store cannot be reached)
+        raise HTTPException(503, f"watch storage unavailable: {str(e)[:200]}")
 
 
 def _call(fn, *a):
@@ -57,6 +59,8 @@ def _call(fn, *a):
         raise HTTPException(404, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(503, f"watch storage unavailable: {str(e)[:200]}")
 
 
 @router.get("/{wid}")
