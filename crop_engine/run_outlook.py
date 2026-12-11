@@ -168,7 +168,12 @@ def cells(sites):
 
 
 def run_tasks(tasks, workers, engine="aquacrop"):
-    """Simulate the tasks with AquaCrop (default), WOFOST (adapters/wofost_adapter.py) or DSSAT (dssat_adapter.py)."""
+    """Simulate the tasks with AquaCrop (default), WOFOST (adapters/wofost_adapter.py), DSSAT (dssat_adapter.py) or,
+    opt-in and never in the published outlook, APSIM (apsim_adapter.py: every task in as few APSIM runs as possible,
+    `workers` CPUs for APSIM's own threads)."""
+    if engine == "apsim":
+        from crop_engine.adapters import apsim_adapter
+        return apsim_adapter.simulate_many(tasks, workers, log=log)
     if engine == "wofost":
         fn = wf.simulate
     elif engine == "dssat":
