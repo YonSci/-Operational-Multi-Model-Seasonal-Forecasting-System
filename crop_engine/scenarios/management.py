@@ -34,7 +34,7 @@ Scenarios only AquaCrop can grow (aquacrop_only; WOFOST and DSSAT leave them out
                 Mar; assumed, for a site near a river or a valley bottom)
   fertility     AquaCrop 7's soil fertility stress (%), its generic crop response (adapters/aquacrop_stress.py); "no
                 fertiliser" at the level fitted to the Kenyan maize nitrogen trials (aquacrop_fertility.yaml: maize
-                and sorghum 74 %, the bean none as it fixes its nitrogen)
+                and sorghum 63 % on CHIRPS v3, the bean none as it fixes its nitrogen)
   weeds         AquaCrop 7's weeds, their relative cover of the canopy (%); with weeding, the weeds start from a
                 clean seedbed, regrow over 4 weeks and each weeding removes 90 % of them (aquacrop_stress module doc):
                 once at 4 weeks, or twice at 3 and 6 weeks, the usual hand weeding
