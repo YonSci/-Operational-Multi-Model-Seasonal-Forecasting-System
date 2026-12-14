@@ -194,6 +194,21 @@ def gee_final(year, want):
     return out
 
 
+def kept_days(dest):
+    """{day: ((lat, lon) mm/day, source)} of the year file already written, for days a new run cannot read again; {}
+    when there is no file or it cannot be read."""
+    if not dest.exists():
+        return {}
+    try:
+        with xr.open_dataset(dest) as ds:
+            src = ds["source"].values if "source" in ds else ["?"] * ds.sizes["time"]
+            return {pd.Timestamp(t).date(): (ds["precip"].values[i].astype(np.float32), str(src[i]))
+                    for i, t in enumerate(ds["time"].values)}
+    except Exception as exc:
+        log(f"  {dest.name}: not read ({str(exc)[:80]}); no days kept from it")
+        return {}
+
+
 def days_of(year, last):
     d = pd.date_range(f"{year}-01-01", min(pd.Timestamp(f"{year}-12-31"), pd.Timestamp(last)))
     return [x.date() for x in d if x.month in months()]
@@ -223,12 +238,21 @@ def build_year(year, workers):
         rest = [d for d in rest if f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" in pre]
         if rest:
             log(f"  {year}: {len(rest)} preliminary day(s) {rest[0]} – {rest[-1]} (0.05° window over HTTP)")
+            old = kept_days(dest)
+            n_kept = 0
             with ThreadPoolExecutor(min(workers, PRELIM_WORKERS)) as ex:
                 for d, a in zip(rest, ex.map(read_prelim, rest)):
-                    if a is None:                        # keep the record contiguous: stop at the first day missed
+                    if a is None and d in old:           # not read this time: keep the day the year file already has
+                        a, s = old[d]                    # (8 Dec 2026: one unread day dropped 12-30 Nov from the record)
+                        n_kept += 1
+                    elif a is None:                      # keep the record contiguous: stop at the first day missed
                         log(f"  {year}: preliminary days from {d} left for the next run")
                         break
-                    arrs[d] = a; src[d] = "prelim sat p05→p25"
+                    else:
+                        s = "prelim sat p05→p25"
+                    arrs[d] = a; src[d] = s
+            if n_kept:
+                log(f"  {year}: {n_kept} preliminary day(s) not read again; kept from {dest.name}")
     days = sorted(d for d in src)
     if not days:
         log(f"  {year}: no data")

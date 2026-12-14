@@ -286,9 +286,9 @@ outlook is unchanged. Each follows AquaCrop's equations, in growing degree days 
   soil dries below field capacity (AquaCrop 7's own cap, kept). (With the root-zone rule alone, the first port: 0.95,
   0.76, 0.51 and 0.01; *Salinity in each compartment* below.) Saline irrigation water acts slowly from a fresh profile (ECw 4:
   0.97 in one season): the salt builds up over years (FAO 29's ECe ≈ 1.5 ECw is that steady state).
-- **Simplified from AquaCrop 7**: no salt cells inside a compartment (incoming water mixes with all of it, so ECe
-  answers each rain or irrigation faster than AquaCrop's, alike in the long run), no salt moved up with
-  evaporation.
+- **Salt cells** (since *More of AquaCrop, part 3*): each compartment holds its salt in AquaCrop 7's cells, and the
+  salt evaporation and the roots leave behind is gathered in the wettest cells, as AquaCrop 7 does. The first port
+  mixed incoming water with the whole compartment; the yields above hardly moved (0.93, 0.74, 0.51, 0.11).
   AquaCrop's quirks are kept where they are its behaviour (no salinity effect on the first canopy day; the time to
   full canopy recomputed for fertility only; no weed expansion under fertility stress).
 
@@ -389,14 +389,21 @@ fertility.json`):
 - **Kiboko's own field** (the 2013 irrigated trial, water not limiting): medium maize yields the trial's 0.22, 0.51
   and 0.80 of its 160 kg N/ha yield at stress levels **71, 51 and 24 %** (0, 40, 80 kg N/ha).
 - **Regional** (early maize, observed Short Rains 1993–2016 at Kiboko and Kapiti, FAO onset; the trials' 0.62 of the
-  fertilised yield, DSSAT's target): **74 %**. Up to about 50 % the level hardly lowers these rain-fed yields (0.98–1.0
-  of unstressed): AquaCrop readjusts the stress each day from the biomass so far, so a season already short of water
-  is not penalised twice; above 60 % it bites (70 %: 0.79, 80 %: 0.36).
-- The two agree: an unfertilised dryland maize field is at about 70–75 % in AquaCrop's terms.
+  fertilised yield, DSSAT's target): **63 %** on CHIRPS v3 (refit 5 Dec 2026, 17 seasons whose unstressed crop yields
+  at least 0.5 t/ha). The level lowers these rain-fed yields gradually (10 %: 0.98 of unstressed, 30 %: 0.87, 50 %:
+  0.76, 70 %: 0.51, 80 %: 0.30).
+- **First fit, on CHIRPS v2** (13 Nov 2026, 27 seasons): **74 %**. Up to about 50 % the level hardly lowered the yields
+  (0.98–1.0): AquaCrop readjusts the stress each day from the biomass so far, so a season already short of water is not
+  penalised twice; above 60 % it bit (70 %: 0.79, 80 %: 0.36). The same fit on v2 with the 5 Dec engine gives 73 %
+  (24 seasons), so the change to 63 % is the rainfall record's, not the engine's: at 74 % the v3 seasons yield 0.42 of
+  unstressed, not the trials' 0.62. Seventeen seasons make the median a coarse one.
+- Kiboko's field (an irrigated trial: no rain enters) is unchanged by the record. An unfertilised dryland maize field
+  is at about 63–71 % in AquaCrop's terms.
 
-The scenario **No fertiliser** grows maize and sorghum at 74 % (sorghum takes maize's level: no sorghum nitrogen
-trial) and the bean at none (it fixes its nitrogen). 1 Oct 2026 run, early maize, median, from the stored outlook
-(before these fixes) to no fertiliser: Kapiti 5.30 → 1.37 t/ha, Kiboko 2.92 → 1.12. This forecast is wetter than most
+The scenario **No fertiliser** grows maize and sorghum at 63 % (74 % before the v3 refit; sorghum takes maize's level:
+no sorghum nitrogen trial) and the bean at none (it fixes its nitrogen). The weekly scenarios pick a new level up
+within seven days (its description is part of their hash). 1 Oct 2026 run at 74 %, early maize, median, from the
+stored outlook (before these fixes) to no fertiliser: Kapiti 5.30 → 1.37 t/ha, Kiboko 2.92 → 1.12. This forecast is wetter than most
 of the calibration seasons, so the stress is relaxed less than in the median season. The generic
 25 and 50 % levels stay as sensitivity scenarios.
 
@@ -459,7 +466,8 @@ Eight additions made with code and public data only. None changes the outlook's 
   comparison says nothing there. Neither is a measurement; soil moisture readings at the sites would settle it.
 - **Heat and cold at flowering** (`aquacrop_adapter.flowering_temperature`). AquaCrop's crop files start pollination
   heat stress at 40 °C for maize, sorghum and the bean, above the thresholds reported for them, so the model rarely
-  applies it here. Each member counts its flowering days above about 35 °C (maize), 36 °C (sorghum) and 32 °C
+  applies it here (and AquaCrop-OSPy applied it only above 45 °C, a bug fixed in *part 3*, which also adds the
+  published thresholds as an option). Each member counts its flowering days above about 35 °C (maize), 36 °C (sorghum) and 32 °C
   (bean), and its nights below the crop file's cold threshold; the summaries carry the share of members with any.
   Counted, not modelled: changing the model's thresholds needs evidence of heat damage at these sites.
 - **Temperature spread** (`data/seas5.py`, off by default). With `CROP_TEMPERATURE_SPREAD=1`, SEAS5 temperature is
@@ -471,6 +479,52 @@ Eight additions made with code and public data only. None changes the outlook's 
   the maximum canopy cover (±10 %), the reference harvest index (±15 %) and the normalised water productivity
   (±8 %): relative standard deviations, truncated at ±2, seeded. Phenology is not drawn. Its yield range beside the
   outlook's shows what the calibration adds to the weather's uncertainty.
+
+### More of AquaCrop, part 3 (November 2026)
+
+- **Weeding** (`aquacrop_stress`, scenarios `weeds_50_weeded_1`, `weeds_50_weeded_2`). AquaCrop's weeds keep one
+  relative cover all season. With weeding days the weeds start from a clean seedbed, regrow towards the season's
+  cover at 1/28 of it a day in the open, slowed by the crop's own cover (weeds under a closed canopy hardly grow), and
+  each weeding removes 90 % of them. Assumed levels; AquaCrop has no weeding events. Irrigated early maize on the
+  tests' synthetic season, weeds at 50 %:
+
+  | Weed-free | No weeding | Weeded once at 4 weeks | Twice, at 3 and 6 weeks | Once, late (60 days) |
+  |---|---|---|---|---|
+  | 6.87 t/ha | 0.61 of it | 0.87 | 0.95 | 0.73 |
+
+  Weeding in the crop's first six weeks recovers most of the loss; a late weeding much less.
+- **Salt in AquaCrop 7's cells** (`aquacrop_stress.SaltProfile`): the port of `calculate_saltcontent`,
+  `ConcentrateSalts` and the capillary rise's salt. Each compartment holds its salt in cells (fine pores and one
+  macropore cell), in solution and deposited above 100 g/L; infiltrating irrigation water's salt enters the wettest
+  cell, the wet cells mix, drainage empties the wettest cells first, neighbouring compartments exchange salt by their
+  soil water's ECsw, a water table's salt rises with capillary rise, and the salt that evaporation and the roots leave
+  behind gathers in the wettest cells at the end of each day, so it stays in the drying topsoil. Not ported: a water
+  table's horizontal inflow (the compartments under it are set to its ECgw). Irrigated maize on a saline soil, share
+  of the fresh soil's yield at ECe 2, 4, 6 and 8 dS/m: 0.93, 0.74, 0.51, 0.11 (before 0.92, 0.74, 0.53, 0.10; FAO 29
+  0.96, 0.72, 0.48, 0.24).
+- **A water table that rises and falls** (`aquacrop_adapter.groundwater`, scenario `gw_seasonal`): a depth per month,
+  interpolated daily (AquaCrop-OSPy's "Variable" method). The scenario's course is assumed (3 m in Aug-Sep, 1.5 m in
+  Dec-Jan, 2.5 m in Mar: a site near a river or a valley bottom); measured depths go in the site conditions below.
+- **A site's measured conditions in the outlook** (`data/site_conditions.py`, `site_conditions.yaml`). A site's
+  soil fertility stress, weeds and weeding, salinity or water table, once its managers or a soil test report them,
+  reach that site's AquaCrop outlook, benchmark and scenarios through its soil profile, so the forecast is still read
+  against a normal grown the same way; a scenario's own setting replaces the site's. The table is empty: nothing
+  changes until a site reports. AquaCrop only.
+- **Pollination heat stress** (`aquacrop_adapter.patch_pollination_heat`, `HEAT_POLLINATION`). AquaCrop-OSPy 3.1.0
+  compares the day's maximum with its two thresholds the wrong way round: no stress up to 45 °C, complete failure
+  above. FAO AquaCrop 7 lowers pollination from 40 °C to none at 45 °C; the patch applies that order in every run (an
+  outlook day above 40 °C at flowering is rare at these sites). The crops' published thresholds (maize 35, sorghum
+  36, bean 32 °C, complete failure 5 °C above) are a scenario (`heat_literature`) and, for every run,
+  `CROP_HEAT_THRESHOLDS=literature`, off until the hindcast shows it helps. Irrigated maize with 38 °C every day:
+  6.43 t/ha with the crop file's thresholds, 1.92 with the published ones (6.87 at 28 °C).
+- **Transplanting** (`aquacrop_adapter.transplant_kw`, scenario `transplanted`): seedlings raised 3 weeks in a nursery
+  and set out on the sowing date, about 50 cm2 each (FAO AquaCrop's transplanted crops; AquaCrop-OSPy reads the
+  planting method but never uses it): no germination to wait for (a patch germinates them at once), the canopy starts
+  from the seedlings' cover and every stage comes the nursery days' growing degree days sooner. On a synthetic rain-fed
+  season early maize that died when sown matured when transplanted (5.86 t/ha); sorghum matured either way (5.83 sown,
+  5.65 transplanted, three weeks sooner).
+- **Not done.** Perennial forage: AquaCrop-OSPy has no perennial crops; DSSAT's forage models are the better route.
+  Frost and tile drainage: FAO AquaCrop has neither process (frost is only its cold stress at pollination, which runs).
 
 ### Questions for partners (November 2026)
 
@@ -1498,6 +1552,9 @@ at least 75 % of the trial-seasons. (`outputs/crop_engine/calibration/dssat/bean
   varieties, so it is not refitted.
 - **Starting water.** A quarter or three quarters of the available water instead of half changes a trial-season's
   yield by at most 0.36 t/ha (the bush median 4.06 and 4.04 against 4.03).
+- **On CHIRPS v3** (5 Dec 2026; the rain of each trial's cell from the record in use): unchanged. 14 of 14 bush-bean
+  trial-seasons at or above the best plots (kept), median 4.05 t/ha (4.03 on v2), ranking 0.09 (0.06), flowering
+  and maturity as before (the bean's phenology does not depend on the rain).
 
 ### DSSAT against AquaCrop and WOFOST (November 2026, `compare_engines --engine dssat`)
 
@@ -1610,6 +1667,13 @@ a season, so the pool at sowing decides the unfertilised yield, and it is the le
 (no site measures it). The organic factor (0.20 of SoilGrids' carbon / 10) still says a cropped dryland field's
 organic matter is far less active than DSSAT's default. The Machakos 2015 trial, read as sown on 4 Aug before, is
 a Long Rains trial sown on 8 Apr (*Yield data*), now grown below.
+
+**Refit on CHIRPS v3** (5 Dec 2026, the same command on the record in use, with the engine of that day): the ratio is
+0.93 at 0.5, 0.77 at 0.25, 0.64 at 0.20, 0.44 at 0.12 and 0.28 at 0.06 (38 seasons whose crop matures with 60 kg N/ha;
+41 on v2), and **0.19** gives 0.617. The factor stays **0.20** (0.635): the difference is inside the trials' own range
+(0.57–0.64) and smaller than the fit can tell apart, and a change would rebuild DSSAT's nitrogen-limited normal for
+nothing. The sites' own fields (`--nitrogen-sites`) give the same as before: Kiboko 0.1 at the regional starting
+nitrogen (its trial is irrigated, so the record does not enter), Kapiti's field 0.2, the regional value.
 
 First result (the 1 Oct 2026 forecast, FAO onset, with the first fit): early maize at Kiboko yields if sown 2.5 t/ha without
 fertiliser, 3.5 with 25 and 4.3 with 50 kg N/ha, against 4.7 with no nitrogen limit; sorghum 1.2, 1.8, 2.5 against
