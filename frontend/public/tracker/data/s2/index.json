@@ -1,6 +1,6 @@
 {
- "made": "2026-12-15T23:12+03:00",
- "through": "2026-12-15",
+ "made": "2026-12-16T22:05+03:00",
+ "through": "2026-12-16",
  "collection": "COPERNICUS/S2_SR_HARMONIZED",
  "clouds": "Cloud Score+ cs_cdf >= 0.6",
  "clear_min": 0.6,
