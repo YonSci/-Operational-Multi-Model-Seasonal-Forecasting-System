@@ -23,6 +23,7 @@ import BulletinStudio from './components/BulletinStudio'
 import WatchPanel, { loadWatches, useWatchStatuses, ALERT_STATUSES } from './components/WatchPanel'
 import ToolsPanel from './components/ToolsPanel'
 import FarmPanel from './components/FarmPanel'
+import VerificationNote from './components/S2SVerification'
 import { areaM2, bounds as farmBounds, centroid, checkGeometry, farmCells, loadFarms, newFarmId, saveFarms } from './lib/farmGeo'
 
 // --- Helpers --------------------------------------------------------------
@@ -2185,9 +2186,11 @@ function RunStatusBar({ modelsData, model, health, selectedSeason, selectedInit 
       </div>
       {weather?.experimental === 'yes' && (
         <p style={{flexBasis:'100%',margin:0,padding:'6px 10px',borderRadius:6,fontSize:13,lineHeight:1.5,background:'var(--caution-bg)',color:'var(--caution-text)'}}>
-          <strong>Experimental run.</strong> {/reforecast/.test(weather.bias_correction ?? '')
-            ? 'The extended-range forecasts are bias-corrected with ECMWF’s reforecasts; ENS days 1–15 still use a provisional correction (the SEAS5 mapping for the same day).'
-            : 'The weather forecasts are bias-corrected provisionally (with the SEAS5 mapping for the same day).'} The
+          <strong>Experimental run.</strong> {/ENS reforecast/.test(weather.bias_correction ?? '')
+            ? "ECMWF ENS days 1-15 and the extended range are bias-corrected with ECMWF's extended-range reforecasts."
+            : /reforecast/.test(weather.bias_correction ?? '')
+              ? "The extended-range forecasts are bias-corrected with ECMWF's reforecasts; ENS days 1-15 use a provisional correction (the SEAS5 mapping for the same day)."
+              : 'The weather forecasts are bias-corrected provisionally (with the SEAS5 mapping for the same day).'} The
           run has not yet been tested on past seasons, so its chances can be overconfident. Read it beside the seasonal forecast alone (“Oct 01 + latest obs”).
         </p>
       )}
@@ -2408,7 +2411,7 @@ function JoinedRunView({ kind, run, pixelData, baseData, isLoading, onsetDef, se
                 1993–2016 record. {cur.group === 'fao' ? `FAO water balance, ${cur.defLabel.toLowerCase()} definition` : cur.label + (cur.id === 'dunning' ? ' method' : '')}.
                 The weather forecasts are bias-corrected {/reforecast/.test(run.bias_correction ?? '') ? 'with reforecasts where available, otherwise provisionally' : 'provisionally'} (the
                 seasonal forecast's correction for the same day). The skill figures elsewhere on this dashboard are for the
-                seasonal forecast; these runs have not yet been tested on past seasons.
+                seasonal forecast{run.verification?.label ? <>. <VerificationNote v={run.verification}/></> : '; these runs have not yet been tested on past seasons.'}
               </p>
             </>
           )}
