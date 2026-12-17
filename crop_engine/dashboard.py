@@ -418,23 +418,53 @@ def write(log=print):
     log(f"dashboard: {len(runs)} runs → {C.DASHBOARD_OUT.relative_to(C.BASE)} ({size:.0f} kB)")
 
 
-def write_scenarios(log=print):
-    """scenarios.json: the latest seasonal run's management scenarios, only when they were made with that run's
-    configuration (they may be from older observations: refreshed weekly); otherwise the file is removed, so the tab
-    never shows scenarios of another run or configuration."""
-    out = C.DASHBOARD_OUT / "scenarios.json"
+def _latest_seasonal():
+    """The newest seasonal run id in results/index.json (None when there is none)."""
     idx = C.RESULTS_OUT / "index.json"
-    rid = next((r["id"] for r in json.loads(idx.read_text(encoding="utf-8"))["runs"] if r["source"] == "seasonal"),
-               None) if idx.exists() else None
+    return next((r["id"] for r in json.loads(idx.read_text(encoding="utf-8"))["runs"] if r["source"] == "seasonal"),
+                None) if idx.exists() else None
+
+
+def current_scenarios():
+    """(run id, scenarios) of the latest seasonal run when they were made with that run's configuration (they may be
+    from older observations: refreshed weekly), else None: what write_scenarios publishes. crop_engine.run_all asks
+    it to rebuild them first when the tab would have none."""
+    rid = _latest_seasonal()
     src = C.OUT / "scenarios" / f"{rid}.json"
     if rid and src.exists():
         d = json.loads(src.read_text(encoding="utf-8"))
         meta = json.loads((C.RESULTS_OUT / f"{rid}.json").read_text(encoding="utf-8"))["meta"]
         if d["meta"].get("config_hash") == meta.get("config_hash"):
-            C.DASHBOARD_OUT.mkdir(parents=True, exist_ok=True)
-            _dump(out, d)
-            log(f"dashboard: scenarios of {rid} ({len(d['meta']['scenarios'])} scenarios)")
-            return True
+            return rid, d
+    return None
+
+
+def current_nitrogen():
+    """(run id, nitrogen levels) of the latest seasonal run when made from that run's results with its configuration
+    and DSSAT's (run_nitrogen), else None: what write_nitrogen publishes."""
+    rid = _latest_seasonal()
+    src = C.OUT / "nitrogen" / f"{rid}.json"
+    if rid and src.exists():
+        d = json.loads(src.read_text(encoding="utf-8"))
+        meta = json.loads((C.RESULTS_OUT / f"{rid}.json").read_text(encoding="utf-8"))["meta"]
+        if (d["meta"].get("config_hash") == meta.get("config_hash")
+                and d["meta"].get("dssat_config_hash") == (meta.get("third_engine") or {}).get("config_hash")):
+            return rid, d
+    return None
+
+
+def write_scenarios(log=print):
+    """scenarios.json: the latest seasonal run's management scenarios, only when they were made with that run's
+    configuration (current_scenarios); otherwise the file is removed, so the tab never shows scenarios of another run
+    or configuration."""
+    out = C.DASHBOARD_OUT / "scenarios.json"
+    got = current_scenarios()
+    if got:
+        rid, d = got
+        C.DASHBOARD_OUT.mkdir(parents=True, exist_ok=True)
+        _dump(out, d)
+        log(f"dashboard: scenarios of {rid} ({len(d['meta']['scenarios'])} scenarios)")
+        return True
     if out.exists():
         out.unlink()
     return False
@@ -442,21 +472,15 @@ def write_scenarios(log=print):
 
 def write_nitrogen(log=print):
     """nitrogen.json: DSSAT's nitrogen levels of the latest seasonal run, only when made from that run's results with
-    its configuration and DSSAT's (run_nitrogen); otherwise the file is removed."""
+    its configuration and DSSAT's (current_nitrogen); otherwise the file is removed."""
     out = C.DASHBOARD_OUT / "nitrogen.json"
-    idx = C.RESULTS_OUT / "index.json"
-    rid = next((r["id"] for r in json.loads(idx.read_text(encoding="utf-8"))["runs"] if r["source"] == "seasonal"),
-               None) if idx.exists() else None
-    src = C.OUT / "nitrogen" / f"{rid}.json"
-    if rid and src.exists():
-        d = json.loads(src.read_text(encoding="utf-8"))
-        meta = json.loads((C.RESULTS_OUT / f"{rid}.json").read_text(encoding="utf-8"))["meta"]
-        if (d["meta"].get("config_hash") == meta.get("config_hash")
-                and d["meta"].get("dssat_config_hash") == (meta.get("third_engine") or {}).get("config_hash")):
-            C.DASHBOARD_OUT.mkdir(parents=True, exist_ok=True)
-            _dump(out, d)
-            log(f"dashboard: nitrogen levels of {rid} ({', '.join(d['meta']['levels'])})")
-            return True
+    got = current_nitrogen()
+    if got:
+        rid, d = got
+        C.DASHBOARD_OUT.mkdir(parents=True, exist_ok=True)
+        _dump(out, d)
+        log(f"dashboard: nitrogen levels of {rid} ({', '.join(d['meta']['levels'])})")
+        return True
     if out.exists():
         out.unlink()
     return False
