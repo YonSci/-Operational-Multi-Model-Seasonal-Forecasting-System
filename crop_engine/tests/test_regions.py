@@ -157,3 +157,34 @@ def test_a_preliminary_day_not_read_again_is_kept_from_the_year_file(monkeypatch
         assert got == days[:4]                                       # 3 Nov kept; stops before 5 Nov (in neither)
         assert [float(ds["precip"].values[i].mean()) for i in range(4)] == [1.0, 2.0, 7.0, 2.0]
         assert str(ds["source"].values[2]) == "old"
+
+
+def test_gaps_inside_the_final_record_are_filled(monkeypatch, tmp_path):
+    # 18 Dec 2026: Earth Engine had November but not 8 of its days. Only the days after the final record were filled,
+    # so the year file lost those 8 and the seasonal step stopped ("Observed CHIRPS prefix ... has gaps over land").
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import datetime as dt
+    import pandas as pd
+    import xarray as xr
+    import fao_download_chirps_v3 as dl
+    monkeypatch.delenv(regions.CHIRPS_ENV, raising=False)
+    dest = tmp_path / "chirps_v3_p25_kenya_2026.nc"
+    monkeypatch.setattr(type(dl.REGION), "chirps_v3", lambda self, year: dest)
+    shape = (len(dl.LAT), len(dl.LON))
+    days = [dt.date(2026, 11, d) for d in range(1, 7)]              # final 1, 4, 5 Nov; 2-3 Nov missing; prelim 6 Nov
+    xr.Dataset({"precip": (("time", "lat", "lon"), np.stack([np.full(shape, 7.0, np.float32)] * 5)),
+                "source": ("time", ["old"] * 5)},
+               coords={"time": pd.to_datetime(days[:5]), "lat": dl.LAT, "lon": dl.LON}).to_netcdf(dest)
+    monkeypatch.setattr(dl, "SOURCE", "gee", raising=False)
+    monkeypatch.setattr(dl, "days_of", lambda year, last: days)
+    monkeypatch.setattr(dl, "gee_final", lambda year, want: {d: np.full(shape, 1.0, np.float32)
+                                                             for d in (days[0], days[3], days[4])})
+    monkeypatch.setattr(dl, "listing", lambda url: [f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" for d in days])
+    unread = {dt.date(2026, 11, 3)}                                 # 2 Nov read again; 3 Nov kept from the file
+    monkeypatch.setattr(dl, "read_prelim", lambda d: None if d in unread else np.full(shape, 2.0, np.float32))
+    dl.build_year(2026, 2)
+    with xr.open_dataset(dest) as ds:
+        got = [pd.Timestamp(t).date() for t in ds["time"].values]
+        assert got == days                                          # no gap left
+        assert [float(ds["precip"].values[i].mean()) for i in range(6)] == [1.0, 2.0, 7.0, 1.0, 1.0, 2.0]
+        assert str(ds["source"].values[2]) == "old"

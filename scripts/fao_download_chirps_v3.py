@@ -232,13 +232,32 @@ def build_year(year, workers):
         with ThreadPoolExecutor(workers) as ex:
             arrs = dict(zip(fin, ex.map(read_final, fin)))
         src = {d: f"final {prod} ({'p25' if prod == 'rnl' else 'p05 → 0.25°'})" for d in fin if arrs.get(d) is not None}
+    # days the final record lacks: gaps inside it, and the days after it (the preliminary record). 18 Dec 2026: Earth
+    # Engine had November but not 8 of its days; only the days after the final record were filled, so the year file
+    # lost those 8 and the seasonal step stopped on the gaps ("Observed CHIRPS prefix for 2026 has gaps over land").
+    gaps = [d for d in want if d not in src and fin and d < max(fin)]
     rest = [d for d in want if d not in src and (not fin or d > max(fin))]
+    pre = set(listing(f"{CHC}/prelim/sat/{year}/")) if rest or gaps else set()
+    old = kept_days(dest) if rest or gaps else {}
+    if gaps:                                             # the preliminary day, else the day the year file already has
+        listed = [d for d in gaps if f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" in pre]
+        with ThreadPoolExecutor(min(workers, PRELIM_WORKERS)) as ex:
+            got = dict(zip(listed, ex.map(read_prelim, listed)))
+        n_pre = n_old = 0
+        for d in gaps:
+            if got.get(d) is not None:
+                arrs[d], src[d] = got[d], "prelim sat p05→p25"
+                n_pre += 1
+            elif d in old:
+                arrs[d], src[d] = old[d]
+                n_old += 1
+        left = [d for d in gaps if d not in src]
+        log(f"  {year}: {len(gaps)} day(s) missing from the final record: {n_pre} preliminary, {n_old} kept from "
+            f"{dest.name}" + (f"; still missing: {', '.join(map(str, left))}" if left else ""))
     if rest:
-        pre = set(listing(f"{CHC}/prelim/sat/{year}/"))
         rest = [d for d in rest if f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" in pre]
         if rest:
             log(f"  {year}: {len(rest)} preliminary day(s) {rest[0]} – {rest[-1]} (0.05° window over HTTP)")
-            old = kept_days(dest)
             n_kept = 0
             with ThreadPoolExecutor(min(workers, PRELIM_WORKERS)) as ex:
                 for d, a in zip(rest, ex.map(read_prelim, rest)):
