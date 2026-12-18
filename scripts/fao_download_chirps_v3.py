@@ -90,14 +90,36 @@ def log(msg):
     print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
 
 
+# Limits on GDAL's own HTTP reads (/vsicurl). Without them a connection the CHC server stops answering is waited on forever,
+# and only update_forecast's 30-min step limit ends the download (18 Dec 2026: no output for 30 min). A request that
+# takes longer, or moves less than 1 kB/s for a minute, fails and is retried like any other read error.
+HTTP_LIMITS = dict(GDAL_HTTP_CONNECTTIMEOUT="30", GDAL_HTTP_TIMEOUT="180",
+                   GDAL_HTTP_LOW_SPEED_LIMIT="1024", GDAL_HTTP_LOW_SPEED_TIME="60")
+
+
 class Refused(RuntimeError):
     """The CHC server refused access (HTTP 403), e.g. after too many requests: stop and try again later."""
+
+
+GET_SECONDS = 600                                    # one whole request (a full 0.05° file is ~0.2 MB/s from CHC)
+
+
+def fetch(url, limit=GET_SECONDS):
+    """The body of url, read in parts: urlopen's timeout counts each read only, so a server that drips bytes would never
+    time out; this stops the request once it has taken more than limit seconds."""
+    t0, buf = __import__("time").monotonic(), io.BytesIO()
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fao-wb"}), timeout=60) as r:
+        while part := r.read1(1 << 16):              # (read1: what has come, so the limit is checked often)
+            buf.write(part)
+            if __import__("time").monotonic() - t0 > limit:
+                raise TimeoutError(f"{url}: not read in {limit} s")
+    return buf.getvalue()
 
 
 def get(url, tries=8):
     for i in range(tries):
         try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fao-wb"}), timeout=300).read()
+            return fetch(url)
         except Exception as exc:
             if "404" in str(exc):
                 return None
@@ -129,7 +151,8 @@ def read_final(day):
     a = None
     for _ in range(3):
         try:
-            with rasterio.Env(GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", CPL_VSIL_CURL_CHUNK_SIZE="65536"):
+            with rasterio.Env(GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", CPL_VSIL_CURL_CHUNK_SIZE="65536",
+                              **HTTP_LIMITS):
                 with rasterio.open("/vsicurl/" + url) as src:
                     a = src.read(1, window=from_bounds(*BOUNDS, src.transform)).astype(np.float32)
             break
@@ -158,7 +181,7 @@ def read_prelim(day, tries=5):
     for i in range(tries):
         try:
             with rasterio.Env(GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES",
-                              GDAL_HTTP_MAX_RETRY="4", GDAL_HTTP_RETRY_DELAY="20"):
+                              GDAL_HTTP_MAX_RETRY="4", GDAL_HTTP_RETRY_DELAY="20", **HTTP_LIMITS):
                 with rasterio.open(url) as src:
                     a = src.read(1, window=from_bounds(*BOUNDS, src.transform)).astype(np.float32)
             break
