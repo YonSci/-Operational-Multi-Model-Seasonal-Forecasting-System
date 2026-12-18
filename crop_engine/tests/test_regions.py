@@ -188,3 +188,96 @@ def test_gaps_inside_the_final_record_are_filled(monkeypatch, tmp_path):
         assert got == days                                          # no gap left
         assert [float(ds["precip"].values[i].mean()) for i in range(6)] == [1.0, 2.0, 7.0, 1.0, 1.0, 2.0]
         assert str(ds["source"].values[2]) == "old"
+
+
+def test_both_http_reads_of_the_v3_downloader_have_time_limits(monkeypatch):
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import fao_download_chirps_v3 as dl
+    seen = []
+
+    class Stop(BaseException):                                      # (read_final catches every Exception)
+        pass
+
+    def env(**kw):                                                  # records each read's GDAL options, then stops it
+        seen.append(kw)
+        raise Stop
+    monkeypatch.setattr(dl.rasterio, "Env", env)
+    monkeypatch.setattr(dl, "get", lambda url, tries=8: pytest.fail(f"network read: {url}"))
+    day = __import__("datetime").date(2026, 11, 4)
+    for read in (dl.read_final, dl.read_prelim):
+        with pytest.raises(Stop):
+            read(day)
+    assert len(seen) == 2
+    for kw in seen:
+        assert {k: kw.get(k) for k in dl.HTTP_LIMITS} == dl.HTTP_LIMITS
+
+
+def test_gdal_gives_up_on_a_server_that_never_answers():
+    """A local server that takes the connection and sends nothing: GDAL must fail within its limits (the option names
+    are right), not wait forever as it did on 18 Dec 2026."""
+    rasterio = pytest.importorskip("rasterio")                     # (not installed on CI)
+    import socket
+    import threading
+    import time
+    import fao_download_chirps_v3 as dl
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+    held, stop = [], threading.Event()
+
+    def accept():
+        srv.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                held.append(srv.accept()[0])                        # keep it open, answer nothing
+            except OSError:
+                pass
+    threading.Thread(target=accept, daemon=True).start()
+    limits = {**dl.HTTP_LIMITS, "GDAL_HTTP_TIMEOUT": "3", "GDAL_HTTP_LOW_SPEED_TIME": "2", "GDAL_HTTP_MAX_RETRY": "0"}
+    t0 = time.time()
+    try:
+        with rasterio.Env(**limits), pytest.raises(rasterio.errors.RasterioIOError):
+            rasterio.open(f"/vsicurl/http://127.0.0.1:{srv.getsockname()[1]}/silent.tif")
+    finally:
+        stop.set()
+        for c in held:
+            c.close()
+        srv.close()
+    assert time.time() - t0 < 30
+
+
+def test_a_server_that_drips_bytes_is_given_up_on(monkeypatch):
+    """urlopen's timeout counts each read; fetch() also stops a whole request that takes too long."""
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import http.server
+    import threading
+    import time
+    import fao_download_chirps_v3 as dl
+
+    class Drip(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "100000")
+            self.end_headers()
+            try:
+                for _ in range(100):                                # 1 kB every 0.1 s: never idle, never done in 1 s
+                    self.wfile.write(b"x" * 1000)
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                pass
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Drip)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/drip.tif"
+    try:
+        t0 = time.time()
+        with pytest.raises(TimeoutError):
+            dl.fetch(url, limit=1)
+        assert time.time() - t0 < 5
+        assert len(dl.fetch(url, limit=60)) == 100000               # a slow file within its limit is read whole
+    finally:
+        srv.shutdown()
+        srv.server_close()
