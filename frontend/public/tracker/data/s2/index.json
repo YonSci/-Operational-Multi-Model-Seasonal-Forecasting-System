@@ -1,6 +1,6 @@
 {
- "made": "2026-12-16T22:05+03:00",
- "through": "2026-12-16",
+ "made": "2026-12-19T00:37+03:00",
+ "through": "2026-12-19",
  "collection": "COPERNICUS/S2_SR_HARMONIZED",
  "clouds": "Cloud Score+ cs_cdf >= 0.6",
  "clear_min": 0.6,
@@ -140,9 +140,9 @@
    ],
    "hash": "b343d6f85234",
    "file": "livemo_ltd_memerush_kajiado.csv",
-   "views": 253,
+   "views": 254,
    "first": "2019-01-14",
-   "last": "2026-12-13",
+   "last": "2026-12-18",
    "complete": true
   }
  ]
