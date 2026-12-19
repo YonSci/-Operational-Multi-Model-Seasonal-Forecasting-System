@@ -281,3 +281,40 @@ def test_a_server_that_drips_bytes_is_given_up_on(monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_a_gap_earth_engine_lacks_is_read_from_the_chc_final_file_first(monkeypatch, tmp_path):
+    # 18 Dec 2026: Earth Engine lacked 8 November days; CHC had them as final files, but only the preliminary files were
+    # tried and 2026-11-05's failed 5 times, so the seasonal step stopped on the gap again.
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import datetime as dt
+    import pandas as pd
+    import xarray as xr
+    import fao_download_chirps_v3 as dl
+    monkeypatch.delenv(regions.CHIRPS_ENV, raising=False)
+    dest = tmp_path / "chirps_v3_p25_kenya_2026.nc"
+    monkeypatch.setattr(type(dl.REGION), "chirps_v3", lambda self, year: dest)
+    shape = (len(dl.LAT), len(dl.LON))
+    days = [dt.date(2026, 11, d) for d in range(1, 6)]              # Earth Engine: 1 and 5 Nov; 2, 3, 4 Nov missing
+    monkeypatch.setattr(dl, "SOURCE", "gee", raising=False)
+    monkeypatch.setattr(dl, "days_of", lambda year, last: days)
+    monkeypatch.setattr(dl, "gee_final", lambda year, want: {d: np.full(shape, 1.0, np.float32) for d in (days[0], days[4])})
+    on_chc = {days[1], days[2]}                                     # CHC: final files for 2 and 3 Nov
+    monkeypatch.setattr(dl, "listing", lambda url: [dl.final_url(d).rsplit("/", 1)[1] for d in on_chc] if "/final/" in url
+                        else [f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" for d in days])
+    final_read = {days[1]}                                          # 2 Nov read; 3 Nov's read fails -> preliminary
+    asked = []
+
+    def final(d, whole=True):
+        asked.append((d, whole))
+        return np.full(shape, 3.0, np.float32) if d in final_read else None
+    monkeypatch.setattr(dl, "read_final", final)
+    prelim_asked = []
+    monkeypatch.setattr(dl, "read_prelim", lambda d: prelim_asked.append(d) or np.full(shape, 2.0, np.float32))
+    dl.build_year(2026, 2)
+    assert sorted(asked) == [(days[1], False), (days[2], False)]    # window only: no whole-file download in a gap fill
+    assert sorted(prelim_asked) == [days[2], days[3]]               # not 2 Nov, which came from its final file
+    with xr.open_dataset(dest) as ds:
+        assert [pd.Timestamp(t).date() for t in ds["time"].values] == days
+        assert [float(ds["precip"].values[i].mean()) for i in range(5)] == [1.0, 3.0, 2.0, 2.0, 1.0]
+        assert str(ds["source"].values[1]).startswith("final sat (CHC")

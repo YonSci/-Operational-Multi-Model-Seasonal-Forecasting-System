@@ -143,10 +143,10 @@ def final_url(day):
     return f"{CHC}/final/rnl/p25/{day.year}/chirps-v3.0.rnl.{day:%Y.%m.%d}.tif"
 
 
-def read_final(day):
+def read_final(day, whole=True):
     """The region's window of one final file → (lat, lon) mm/day ("sat": 0.05° averaged onto the cells). Only the region's
     rows are read over HTTP (the CHC server is slow, ~0.2 MB/s, but answers many small range requests in parallel);
-    whole-file download as fallback."""
+    whole-file download as fallback (whole=False: None instead, for a caller that has another source to try)."""
     url = final_url(day)
     a = None
     for _ in range(3):
@@ -159,6 +159,8 @@ def read_final(day):
         except Exception:
             continue
     if a is None:
+        if not whole:
+            return None
         b = get(url)
         if b is None:
             return None
@@ -262,12 +264,25 @@ def build_year(year, workers):
     rest = [d for d in want if d not in src and (not fin or d > max(fin))]
     pre = set(listing(f"{CHC}/prelim/sat/{year}/")) if rest or gaps else set()
     old = kept_days(dest) if rest or gaps else {}
-    if gaps:                                             # the preliminary day, else the day the year file already has
-        listed = [d for d in gaps if f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" in pre]
+    if gaps:                    # CHC's own final file, else the preliminary day, else the day the year file already has
+        n_fin = n_pre = n_old = 0
+        # 18 Dec 2026: Earth Engine lacked 8 November days that CHC already had as final files (dated 16 Dec); only the
+        # preliminary files were tried, 2026-11-05's failed 5 times, and the seasonal step stopped on the gap again.
+        # Window reads only (whole=False): a whole-file download per day would not fit the step's time limit.
+        if SOURCE == "gee":
+            on_chc = set(listing(final_url(gaps[0]).rsplit("/", 1)[0] + "/"))
+            listed = [d for d in gaps if final_url(d).rsplit("/", 1)[1] in on_chc]
+            with ThreadPoolExecutor(min(workers, PRELIM_WORKERS)) as ex:
+                for d, a in zip(listed, ex.map(lambda x: read_final(x, whole=False), listed)):
+                    if a is not None:
+                        arrs[d], src[d] = a, f"final {prod} (CHC, p05 → 0.25°)"
+                        n_fin += 1
+        listed = [d for d in gaps if d not in src and f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" in pre]
         with ThreadPoolExecutor(min(workers, PRELIM_WORKERS)) as ex:
             got = dict(zip(listed, ex.map(read_prelim, listed)))
-        n_pre = n_old = 0
         for d in gaps:
+            if d in src:
+                continue
             if got.get(d) is not None:
                 arrs[d], src[d] = got[d], "prelim sat p05→p25"
                 n_pre += 1
@@ -275,8 +290,8 @@ def build_year(year, workers):
                 arrs[d], src[d] = old[d]
                 n_old += 1
         left = [d for d in gaps if d not in src]
-        log(f"  {year}: {len(gaps)} day(s) missing from the final record: {n_pre} preliminary, {n_old} kept from "
-            f"{dest.name}" + (f"; still missing: {', '.join(map(str, left))}" if left else ""))
+        log(f"  {year}: {len(gaps)} day(s) missing from the final record: {n_fin} final from CHC, {n_pre} preliminary, "
+            f"{n_old} kept from {dest.name}" + (f"; still missing: {', '.join(map(str, left))}" if left else ""))
     if rest:
         rest = [d for d in rest if f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" in pre]
         if rest:
