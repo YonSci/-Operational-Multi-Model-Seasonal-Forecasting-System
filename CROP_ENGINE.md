@@ -222,7 +222,11 @@ All scenarios for every site, variety and rule are about 12,000 member seasons (
 management changes the crop moves little from day to day, so the daily update refreshes them **weekly**:
 `crop_engine.run_all` runs `run_scenarios --max-age-days 7 --workers 2` after the forecast runs, in the crop step's
 time left (stopped at the limit, the previous scenarios kept). The tab shows them with the observations they were
-made from, and only while they match the seasonal run's configuration (`dashboard.write_scenarios`). Output (not
+made from, and only while they match the seasonal run's configuration (`dashboard.write_scenarios`). When they do
+not (a change of the crop configuration voids them), the tab would have none, so `run_all` rebuilds them right after
+the regional grid, before the forecast runs, for at most `SCENARIO_MINUTES` (`catch_up`; the forecast runs that no
+longer fit keep their previous results that night): at the end, the ~2.5 h rebuild never fit (17 Dec 2026, after #96
+changed the configuration). Nitrogen levels the tab would not show are rebuilt first the same way. Output (not
 committed): `outputs/crop_engine/scenarios/<run>.json`; the tab's copy `frontend/public/tracker/data/crop/scenarios.json`.
 
 First run (1 Oct 2026 SEAS5 run, observations to 31 Oct; 528 runs in 17 min on six workers, the outlook reproduced
