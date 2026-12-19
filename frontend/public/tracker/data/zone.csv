@@ -1,9 +1,9 @@
 product,label,last_day,days,days_missing,ond_zone_mean_mm,ond_zone_normal_mm,ond_zone_pct_normal,ond_zone_pct_onset_detected
-chirps,CHIRPS (final+prelim),2026-12-15,76,0,184.8,217.1,85.0,77.0
-arc2,ARC2 (NOAA CPC),2026-12-17,78,0,133.1,220.9,60.0,41.0
+chirps,CHIRPS (final+prelim),2026-12-15,76,0,187.7,217.1,86.0,76.0
+arc2,ARC2 (NOAA CPC),2026-12-18,79,0,134.6,223.4,60.0,41.0
 tamsat,TAMSAT v3.1,2026-12-15,76,0,189.5,217.1,87.0,60.0
-pdirnow,PDIR-Now (UCI CHRS),2026-12-17,78,0,201.0,220.9,91.0,55.0
-imerg,IMERG Late (NASA),2026-12-17,78,0,200.0,220.9,91.0,69.0
-imerg_early,IMERG Early (NASA),2026-12-17,78,0,221.9,220.9,100.0,73.0
-imerg_gee,IMERG (Earth Engine),2026-12-16,74,3,210.4,206.7,102.0,87.0
-gsmap_gee,GSMaP Gauge (Earth Engine),2026-12-16,70,7,148.3,189.0,78.0,89.0
+pdirnow,PDIR-Now (UCI CHRS),2026-12-18,79,0,202.6,223.4,91.0,55.0
+imerg,IMERG Late (NASA),2026-12-18,79,0,202.8,223.4,91.0,69.0
+imerg_early,IMERG Early (NASA),2026-12-18,79,0,224.4,223.4,100.0,73.0
+imerg_gee,IMERG (Earth Engine),2026-12-17,75,3,212.4,208.8,102.0,87.0
+gsmap_gee,GSMaP Gauge (Earth Engine),2026-12-17,78,0,163.1,220.9,74.0,76.0

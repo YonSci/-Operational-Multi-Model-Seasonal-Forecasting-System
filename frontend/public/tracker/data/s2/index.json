@@ -1,5 +1,5 @@
 {
- "made": "2026-12-19T00:37+03:00",
+ "made": "2026-12-19T22:32+03:00",
  "through": "2026-12-19",
  "collection": "COPERNICUS/S2_SR_HARMONIZED",
  "clouds": "Cloud Score+ cs_cdf >= 0.6",
@@ -35,9 +35,9 @@
    ],
    "hash": "e7b1abaa7acd",
    "file": "el_karama_sahiwals_farm.csv",
-   "views": 397,
+   "views": 398,
    "first": "2019-01-09",
-   "last": "2026-12-13",
+   "last": "2026-12-18",
    "complete": true
   },
   {
@@ -119,9 +119,9 @@
    ],
    "hash": "8190559ac200",
    "file": "kapiti_research_station_farm.csv",
-   "views": 192,
+   "views": 193,
    "first": "2019-01-09",
-   "last": "2026-12-13",
+   "last": "2026-12-18",
    "complete": true
   },
   {
