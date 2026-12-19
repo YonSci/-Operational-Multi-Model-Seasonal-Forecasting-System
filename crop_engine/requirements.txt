@@ -3,3 +3,5 @@ aquacrop==3.1.0
 pcse==6.0.13             # WOFOST (adapters/wofost_adapter.py); its crop parameters download once
 pyyaml>=6
 geopandas>=0.14          # crop_engine.yields.build only: the county of each site
+# Optional: the job queue's shared PostgreSQL store (crop_engine/jobs/pg.py; workers on several machines).
+# pip install "psycopg[binary]>=3.1"
