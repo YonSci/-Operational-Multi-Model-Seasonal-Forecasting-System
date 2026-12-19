@@ -1,0 +1,40 @@
+# Short Rains maize on the 0.25 deg grid of Kenya's counties: the gridded regional outlook (crop_engine/grid.py)
+# as a project. python -m crop_engine.regional run crop_engine/regional/projects/kenya_sr_maize.yaml --mode hindcast
+name: kenya_sr_maize
+description: Rainfed early maize, Short Rains, every 0.25 deg cell of Kenya's counties with rainfed maize
+region:
+  country: KE
+  units: all                  # HarvestStat admin_1 names, "eastern" (the first pilot's eight) or "all"
+grid:
+  cell_deg: 0.25              # the analysis grid of the platform's forecasts
+  crop_mask:
+    source: mapspam2020       # MapSPAM 2020 V2r2 harvested area, 5 arc-min pixels summed to the cells
+    crop: maiz                # MapSPAM crop code
+    technology: rainfed       # (TR)
+    min_ha: 300               # a cell is kept with at least this area in the region's units
+crops:
+  - variety: maize_early      # crop_engine/varieties.yaml (DSSAT's cultivar: dssat_cultivars.yaml)
+engines: [aquacrop, dssat]    # crop_engine/regional/engines.py; more by name once registered (e.g. apsim)
+season:
+  name: short_rains
+  sowing: [fao-agricultural]  # config.PLANTING_RULES: each cell's own onset
+weather:
+  normal_years: [1993, 2025]  # observed seasons (CHIRPS, ERA5-Land): the normal and the terciles
+  normal_from: simulate       # or operational: grid.py's own normal where its hash matches (see CROP_ENGINE.md)
+  hindcast:
+    forecast: seas5_oct       # ECMWF SEAS5 1 Oct runs, bias-corrected (as crop_engine/hindcast.py)
+    years: [1993, 2025]       # the 1 Oct runs on disk; 2017-2025 are outside the rain correction's years and
+                              # hold most of HarvestStat's Short Rains county yields (1990s, then 2015-2023)
+    temperature: climatology  # or seas5 (only the years with the 182-day files)
+  outlook:
+    run: seasonal             # SEAS5 1 Oct + the latest observations (as crop_engine/grid.py)
+aggregation:
+  units: county               # HarvestStat Africa admin_1 boundaries (Kenya)
+  weights: crop_area          # each cell's MapSPAM area in the unit
+  reported:
+    source: harveststat
+    crop: maize
+    season: SR
+outputs:
+  dir: outputs/regional/kenya_sr_maize   # under the checkout of the code (or --out)
+  chunk_cells: 25                        # cells per simulation job
