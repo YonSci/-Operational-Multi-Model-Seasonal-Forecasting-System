@@ -21,6 +21,11 @@ import xarray as xr
 
 BASE = Path(__file__).resolve().parent.parent
 OUT = BASE / "outputs" / "dashboard"
+# Fixed reference files of the tracker: committed once, edited by hand, never computed.
+# The export (station short names), the results report (county outlines), the tracker
+# page builder and the weather-model fetch all read them from OUT.
+REFERENCE = BASE / "frontend" / "public" / "tracker" / "data"
+REFERENCE_FILES = ("boundaries.json", "stations.csv")
 sys.path.insert(0, str(BASE / "scripts"))
 import regions  # noqa: E402  (the CHIRPS record: CHIRPS_VERSION)
 
@@ -155,8 +160,22 @@ def product_status(today):
     return pd.DataFrame(rows)
 
 
+def seed_reference(out=OUT, src=REFERENCE):
+    """Copy the committed reference files into out; the committed copy wins."""
+    out.mkdir(parents=True, exist_ok=True)
+    done = []
+    for name in REFERENCE_FILES:
+        a, b = src / name, out / name
+        if a.exists() and (not b.exists() or b.read_bytes() != a.read_bytes()):
+            b.write_bytes(a.read_bytes())
+            done.append(name)
+    return done
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    for name in seed_reference():
+        print(f"  reference file {name} copied from {REFERENCE.relative_to(BASE)}")
     rep_dir = Path(sorted(glob.glob(str(BASE / "outputs" / "site_reports" / "20*")))[-1])
     reps = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(rep_dir.glob("*.json"))]
 
