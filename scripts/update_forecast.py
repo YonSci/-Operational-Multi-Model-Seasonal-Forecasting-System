@@ -16,7 +16,8 @@ Refresh the Kenya Short Rains forecast as new observations and medium-range fore
   4. Latest ECMWF ENS (open data) → 1–15 day outlook and composite planting-onset dates
   5. Satellite rainfall, multi-model 10–16 day forecasts; forecast runs joining each weather model (ECMWF ENS +
      extended range, NOAA GEFS 35-day, the medium-range models) to the latest-obs SEAS5 members, every method
-     (forecast_runs.py); site reports, tracker data and page
+     (forecast_runs.py); AI-model point rainfall forecasts for Ethiopia (AI_RAIN_DIR, not published); site reports,
+     tracker data and page
   6. Hot-reload the local backend if it is running; record the completed update in backend/data_status.json
   7. With --publish: push the refreshed data to origin/main (publish_daily.py), which redeploys the live platform
   8. Experimental crop outlook (crop_engine.run_all, CROP_ENGINE.md), then a second publish with its tab data
@@ -462,6 +463,29 @@ def fetch_live(env, no_ens, products, has_ee, obs_end):
     return down
 
 
+# AI-model point rainfall forecasts for Ethiopia (NOAA AIGEFS/AIGFS/HGEFS, ECMWF AIFS/AIFS ENS via Open-Meteo), kept in
+# their own project (AI_RAIN_DIR) and run from there; outputs stay in AI_RAIN_DIR/outputs/<date>/, nothing is published.
+# The daily run builds the archive of issued forecasts that their calibration against CHIRPS needs (Open-Meteo keeps
+# about 3 months of past ensemble runs, NOMADS 2 days).
+AI_RAIN_DIR = Path(os.environ.get("AI_RAIN_DIR", r"D:/AI-Subseasonal-Products"))
+AI_RAIN_MINUTES = 15
+
+
+def update_ai_rain(env):
+    """Stations + zones from the AI models; returns the exit code (None = stopped at the time limit, 0 when skipped)."""
+    if not (AI_RAIN_DIR / "ai_rain" / "run.py").exists():
+        log(f"AI rainfall (Ethiopia): {AI_RAIN_DIR} not found; skipped")
+        return 0
+    rc = run_limited([PY, "-m", "ai_rain.run"], AI_RAIN_MINUTES, env, cwd=AI_RAIN_DIR)
+    if rc is None:
+        log(f"AI rainfall (Ethiopia): took over {AI_RAIN_MINUTES} min; stopped")
+    elif rc:
+        log(f"AI rainfall (Ethiopia): failed (exit {rc})")
+    else:
+        log("AI rainfall (Ethiopia): done")
+    return rc
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--force", action="store_true")
@@ -522,6 +546,12 @@ def main():
     if trouble and wait_network(NET_WAIT_DOWNLOADS, "downloads failed while it was down"):
         log("network: running the downloads again")
         fetch_live(env, a.no_ens, products, has_ee, obs_end)
+    # AI-model rainfall for Ethiopia: must not stop the daily update; tried once more when the network was down
+    try:
+        if update_ai_rain(env) and net_down() and wait_network(NET_WAIT_DOWNLOADS, "AI rainfall failed"):
+            update_ai_rain(env)
+    except Exception as exc:
+        log(f"AI rainfall (Ethiopia): failed ({str(exc)[:160]})")
 
     subprocess.run([PY, str(BASE_DIR / "scripts" / "site_report.py"), "--seasonal-dir", str(OUT_DIR)], check=True, env=env)
     subprocess.run([PY, str(BASE_DIR / "scripts" / "export_dashboard_data.py")], check=False, env=env)
