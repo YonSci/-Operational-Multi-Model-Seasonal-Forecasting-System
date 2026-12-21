@@ -220,6 +220,9 @@ def template(snap, audience="general", length="standard") -> dict:
     sec["evidence"] += caveats[: (2 if length == "short" else 4 if length == "standard" else 99)]
     n = LENGTHS.get(length, 3)
     sec = {k: v[:n] if k != "forecast" else v[: max(n, 3) if not sites else 99] for k, v in sec.items()}
+    # the length cut can drop the caveat that labels the crop figures (a short bulletin keeps one evidence line)
+    if "advisory" in R and "experimental" not in " ".join(x for v in sec.values() for x in v).lower():
+        sec["evidence"].append("Crop figures come from the experimental crop outlook (model results, not observed yields).")
     for k, _ in SECTIONS:
         if not sec[k]:
             sec[k] = ["Nothing to report."]

@@ -21,7 +21,11 @@ the latest result of each forecast source and of the benchmark, read by frontend
                     and every observed
                     season as [year, planting, harvest, yield t/ha, outcome, yield without water stress t/ha]
   bulletins/        one crop bulletin PDF per crop site (write_bulletins; index.json "bulletins")
-  skill.json        how well past crop forecasts did: the seasonal and sub-seasonal hindcast scores (write_skill)
+  skill.json        how well past crop forecasts did: the seasonal and sub-seasonal hindcast scores (write_skill),
+                    with the validation's verdict per site, crop and start for the sub-seasonal crop hindcast
+                    ("s2s" "verdicts", config/s2s_verification.json, S2S_VALIDATION.md)
+  index.json "runs" also carry each weather-forecast run's rain verification verdict ("verification": status, lead
+  weeks of rain with skill shown, label), from the same file; both are left out when it is absent.
   hindcast.json     the seasonal hindcast year by year, for the tab's Forecast skill section (write_hindcast): per
                     site, variety, rule and model, the crop in the observed weather, the forecast median and chance
                     of failure each year, the scores over all years and over the crops sown from October, the
@@ -91,7 +95,8 @@ def write_index():
     runs = []
     for p in sorted(C.RESULTS_OUT.glob("*_????????.json")):
         meta = json.loads(p.read_text(encoding="utf-8"))["meta"]
-        runs.append({k: meta[k] for k in ("id", "source", "model_label", "run", "obs_end", "members_kind", "created")})
+        runs.append({k: meta[k] for k in ("id", "source", "model_label", "run", "obs_end", "members_kind", "created")}
+                    | {k: meta[k] for k in ("bc_scheme", "bias_correction") if k in meta})   # the verdict's variant
     runs.sort(key=lambda r: (r["run"], r["source"]), reverse=True)
     (C.RESULTS_OUT / "index.json").write_text(json.dumps({"runs": runs}, indent=1), encoding="utf-8")
 
@@ -175,6 +180,26 @@ def _score(c):
     return {"r": r(c.get("spearman")), "auc": r(c.get("failure_auc")), "bss": r(c.get("failure_bss")), "n": c.get("n_years")}
 
 
+def _verdicts():
+    """The validation's committed verdicts (scripts/validate_s2s.py --summary), {} when absent."""
+    try:
+        import s2s_skill                                  # scripts/ (on the path through crop_engine.config)
+        return s2s_skill.load_verdicts()
+    except Exception:                                     # the dashboard never fails for want of the verdicts
+        return {}
+
+
+def _run_verification(verdicts, source, bias_correction=None):
+    import s2s_skill
+    return s2s_skill.run_verification(verdicts, source, bias_correction)
+
+
+def _run_bias_correction(meta):
+    """The bias correction of a crop run's weather forecast (run_outlook metadata); runs made before it was recorded
+    (no "bc_scheme") had ENS days 1-15 corrected provisionally."""
+    return meta.get("bias_correction") if "bc_scheme" in meta else "provisional (before Dec 2026)"
+
+
 def write_skill(current_config, log=print):
     """skill.json: how well past crop forecasts did (crop_engine.hindcast, hindcast_s2s), compacted for the tab and the
     Forecast performance tab. Seasonal: the 1 Oct SEAS5 forecasts of the hindcast years, AquaCrop and WOFOST each
@@ -202,6 +227,7 @@ def write_skill(current_config, log=print):
     if seas:
         seas["current_config"] = current_config
         out["seasonal"] = seas
+    verdicts = _verdicts()
     for key, fname in (("s2s", "hindcast_s2s.json"), ("s2s_dssat", "hindcast_s2s_dssat.json")):
         path = V / fname
         if not path.exists():
@@ -211,6 +237,10 @@ def write_skill(current_config, log=print):
                           "years": [d["years"][0], d["years"][-1]], "inits": d.get("inits"),
                           "sites": {sid: {vk: {md: {k: _score(c.get(k)) for k in ("reference", "forecast", "forecast_t") if k in c}
                                                for md, c in ms.items()} for vk, ms in vs.items()} for sid, vs in d["sites"].items()}}
+        crop_v = ((verdicts.get("crop") or {}).get("s2s-ecmwf")) if key == "s2s" else None
+        if crop_v:                                       # validate_s2s.py: per site, crop and start (AquaCrop, rule 1)
+            out[key]["verdicts"] = crop_v
+            out[key]["verdicts_doc"] = verdicts.get("doc")
     if out:
         _dump(C.DASHBOARD_OUT / "skill.json", out)
         log(f"dashboard: crop skill ({', '.join(out)})")
@@ -362,9 +392,12 @@ def write(log=print):
     if dpath.exists():
         out_b["dssat"] = compact(json.loads(dpath.read_text(encoding="utf-8"))["sites"])
     _dump(C.DASHBOARD_OUT / "benchmark.json", out_b)
+    verdicts = _verdicts()
     _dump(C.DASHBOARD_OUT / "index.json", {
         "runs": [{**{k: r[k] for k in ("id", "source", "model_label", "run", "obs_end", "members_kind", "created")},
-                  "file": f"{r['source']}.json"} for r in runs],
+                  "file": f"{r['source']}.json",
+                  **({"verification": v} if (v := _run_verification(verdicts, r["source"], _run_bias_correction(r)))
+                     else {})} for r in runs],
         "summaries": summaries, "wofost": wofost, "second_engine": meta0.get("second_engine", {}).get("engine"),
         "dssat": dssat, "third_engine": (meta0.get("third_engine") or {}).get("engine"),
         "sites": sites, "varieties": meta0["varieties"], "planting_rules": meta0["planting_rules"],
@@ -385,23 +418,53 @@ def write(log=print):
     log(f"dashboard: {len(runs)} runs → {C.DASHBOARD_OUT.relative_to(C.BASE)} ({size:.0f} kB)")
 
 
-def write_scenarios(log=print):
-    """scenarios.json: the latest seasonal run's management scenarios, only when they were made with that run's
-    configuration (they may be from older observations: refreshed weekly); otherwise the file is removed, so the tab
-    never shows scenarios of another run or configuration."""
-    out = C.DASHBOARD_OUT / "scenarios.json"
+def _latest_seasonal():
+    """The newest seasonal run id in results/index.json (None when there is none)."""
     idx = C.RESULTS_OUT / "index.json"
-    rid = next((r["id"] for r in json.loads(idx.read_text(encoding="utf-8"))["runs"] if r["source"] == "seasonal"),
-               None) if idx.exists() else None
+    return next((r["id"] for r in json.loads(idx.read_text(encoding="utf-8"))["runs"] if r["source"] == "seasonal"),
+                None) if idx.exists() else None
+
+
+def current_scenarios():
+    """(run id, scenarios) of the latest seasonal run when they were made with that run's configuration (they may be
+    from older observations: refreshed weekly), else None: what write_scenarios publishes. crop_engine.run_all asks
+    it to rebuild them first when the tab would have none."""
+    rid = _latest_seasonal()
     src = C.OUT / "scenarios" / f"{rid}.json"
     if rid and src.exists():
         d = json.loads(src.read_text(encoding="utf-8"))
         meta = json.loads((C.RESULTS_OUT / f"{rid}.json").read_text(encoding="utf-8"))["meta"]
         if d["meta"].get("config_hash") == meta.get("config_hash"):
-            C.DASHBOARD_OUT.mkdir(parents=True, exist_ok=True)
-            _dump(out, d)
-            log(f"dashboard: scenarios of {rid} ({len(d['meta']['scenarios'])} scenarios)")
-            return True
+            return rid, d
+    return None
+
+
+def current_nitrogen():
+    """(run id, nitrogen levels) of the latest seasonal run when made from that run's results with its configuration
+    and DSSAT's (run_nitrogen), else None: what write_nitrogen publishes."""
+    rid = _latest_seasonal()
+    src = C.OUT / "nitrogen" / f"{rid}.json"
+    if rid and src.exists():
+        d = json.loads(src.read_text(encoding="utf-8"))
+        meta = json.loads((C.RESULTS_OUT / f"{rid}.json").read_text(encoding="utf-8"))["meta"]
+        if (d["meta"].get("config_hash") == meta.get("config_hash")
+                and d["meta"].get("dssat_config_hash") == (meta.get("third_engine") or {}).get("config_hash")):
+            return rid, d
+    return None
+
+
+def write_scenarios(log=print):
+    """scenarios.json: the latest seasonal run's management scenarios, only when they were made with that run's
+    configuration (current_scenarios); otherwise the file is removed, so the tab never shows scenarios of another run
+    or configuration."""
+    out = C.DASHBOARD_OUT / "scenarios.json"
+    got = current_scenarios()
+    if got:
+        rid, d = got
+        C.DASHBOARD_OUT.mkdir(parents=True, exist_ok=True)
+        _dump(out, d)
+        log(f"dashboard: scenarios of {rid} ({len(d['meta']['scenarios'])} scenarios)")
+        return True
     if out.exists():
         out.unlink()
     return False
@@ -409,21 +472,15 @@ def write_scenarios(log=print):
 
 def write_nitrogen(log=print):
     """nitrogen.json: DSSAT's nitrogen levels of the latest seasonal run, only when made from that run's results with
-    its configuration and DSSAT's (run_nitrogen); otherwise the file is removed."""
+    its configuration and DSSAT's (current_nitrogen); otherwise the file is removed."""
     out = C.DASHBOARD_OUT / "nitrogen.json"
-    idx = C.RESULTS_OUT / "index.json"
-    rid = next((r["id"] for r in json.loads(idx.read_text(encoding="utf-8"))["runs"] if r["source"] == "seasonal"),
-               None) if idx.exists() else None
-    src = C.OUT / "nitrogen" / f"{rid}.json"
-    if rid and src.exists():
-        d = json.loads(src.read_text(encoding="utf-8"))
-        meta = json.loads((C.RESULTS_OUT / f"{rid}.json").read_text(encoding="utf-8"))["meta"]
-        if (d["meta"].get("config_hash") == meta.get("config_hash")
-                and d["meta"].get("dssat_config_hash") == (meta.get("third_engine") or {}).get("config_hash")):
-            C.DASHBOARD_OUT.mkdir(parents=True, exist_ok=True)
-            _dump(out, d)
-            log(f"dashboard: nitrogen levels of {rid} ({', '.join(d['meta']['levels'])})")
-            return True
+    got = current_nitrogen()
+    if got:
+        rid, d = got
+        C.DASHBOARD_OUT.mkdir(parents=True, exist_ok=True)
+        _dump(out, d)
+        log(f"dashboard: nitrogen levels of {rid} ({', '.join(d['meta']['levels'])})")
+        return True
     if out.exists():
         out.unlink()
     return False

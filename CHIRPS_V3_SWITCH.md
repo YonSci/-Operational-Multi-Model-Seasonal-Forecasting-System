@@ -91,6 +91,6 @@ These products still use CHIRPS v2 and keep their own consistent v2 climatologie
 
 ## Follow-up
 
-- **Crop calibrations.** The bean calibration and the sites' soil nitrogen were fitted with v2 weather. Refit them on v3 (`crop_engine/calibration/bean.py` now reads the record in use).
+- **Crop calibrations.** Refit on v3 on 5 Dec 2026 (`CROP_ENGINE.md`): DSSAT's soil nitrogen 0.19 against 0.20 (kept), the sites' own fits and the bean check unchanged; AquaCrop's fertility level for the *No fertiliser* scenario 74 % → 63 % (the record's doing: 73 % on v2 with the same engine).
 - **Ethiopia.** Download Ethiopia's v3 record before the Deyr inputs are built (`fao_download_chirps_v3.py --region ethiopia_deyr --history`).
 - **Dunning in dry years.** If the extra "no onset" years matter for users, report them as failed seasons on the maps.

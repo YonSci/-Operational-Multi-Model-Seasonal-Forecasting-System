@@ -128,9 +128,12 @@ def run(rid, workers=2, force=False, max_age_days=None):
             log(f"{rid}: already made from these results; skipped")
             return None
         age = dt.datetime.now().astimezone() - dt.datetime.fromisoformat(old["created"])
+        # the same crop configuration too, as dashboard.write_nitrogen asks: on 17 Dec 2026 levels made with the old
+        # crop configuration were kept here as recent, while the tab dropped them, so it had none for a week
         if (max_age_days is not None and old.get("dssat_config_hash") == third.get("config_hash")
+                and old.get("config_hash") == res["meta"].get("config_hash")
                 and age < dt.timedelta(days=max_age_days)):
-            log(f"{rid}: made {age.days} day(s) ago with the same DSSAT configuration; kept until {max_age_days} days")
+            log(f"{rid}: made {age.days} day(s) ago with the same configurations; kept until {max_age_days} days")
             return None
     _, varieties = ro.load_varieties()
     use = set(ro.dssat_varieties(varieties))

@@ -222,7 +222,11 @@ All scenarios for every site, variety and rule are about 12,000 member seasons (
 management changes the crop moves little from day to day, so the daily update refreshes them **weekly**:
 `crop_engine.run_all` runs `run_scenarios --max-age-days 7 --workers 2` after the forecast runs, in the crop step's
 time left (stopped at the limit, the previous scenarios kept). The tab shows them with the observations they were
-made from, and only while they match the seasonal run's configuration (`dashboard.write_scenarios`). Output (not
+made from, and only while they match the seasonal run's configuration (`dashboard.write_scenarios`). When they do
+not (a change of the crop configuration voids them), the tab would have none, so `run_all` rebuilds them right after
+the regional grid, before the forecast runs, for at most `SCENARIO_MINUTES` (`catch_up`; the forecast runs that no
+longer fit keep their previous results that night): at the end, the ~2.5 h rebuild never fit (17 Dec 2026, after #96
+changed the configuration). Nitrogen levels the tab would not show are rebuilt first the same way. Output (not
 committed): `outputs/crop_engine/scenarios/<run>.json`; the tab's copy `frontend/public/tracker/data/crop/scenarios.json`.
 
 First run (1 Oct 2026 SEAS5 run, observations to 31 Oct; 528 runs in 17 min on six workers, the outlook reproduced
@@ -286,9 +290,9 @@ outlook is unchanged. Each follows AquaCrop's equations, in growing degree days 
   soil dries below field capacity (AquaCrop 7's own cap, kept). (With the root-zone rule alone, the first port: 0.95,
   0.76, 0.51 and 0.01; *Salinity in each compartment* below.) Saline irrigation water acts slowly from a fresh profile (ECw 4:
   0.97 in one season): the salt builds up over years (FAO 29's ECe ≈ 1.5 ECw is that steady state).
-- **Simplified from AquaCrop 7**: no salt cells inside a compartment (incoming water mixes with all of it, so ECe
-  answers each rain or irrigation faster than AquaCrop's, alike in the long run), no salt moved up with
-  evaporation.
+- **Salt cells** (since *More of AquaCrop, part 3*): each compartment holds its salt in AquaCrop 7's cells, and the
+  salt evaporation and the roots leave behind is gathered in the wettest cells, as AquaCrop 7 does. The first port
+  mixed incoming water with the whole compartment; the yields above hardly moved (0.93, 0.74, 0.51, 0.11).
   AquaCrop's quirks are kept where they are its behaviour (no salinity effect on the first canopy day; the time to
   full canopy recomputed for fertility only; no weed expansion under fertility stress).
 
@@ -389,14 +393,21 @@ fertility.json`):
 - **Kiboko's own field** (the 2013 irrigated trial, water not limiting): medium maize yields the trial's 0.22, 0.51
   and 0.80 of its 160 kg N/ha yield at stress levels **71, 51 and 24 %** (0, 40, 80 kg N/ha).
 - **Regional** (early maize, observed Short Rains 1993–2016 at Kiboko and Kapiti, FAO onset; the trials' 0.62 of the
-  fertilised yield, DSSAT's target): **74 %**. Up to about 50 % the level hardly lowers these rain-fed yields (0.98–1.0
-  of unstressed): AquaCrop readjusts the stress each day from the biomass so far, so a season already short of water
-  is not penalised twice; above 60 % it bites (70 %: 0.79, 80 %: 0.36).
-- The two agree: an unfertilised dryland maize field is at about 70–75 % in AquaCrop's terms.
+  fertilised yield, DSSAT's target): **63 %** on CHIRPS v3 (refit 5 Dec 2026, 17 seasons whose unstressed crop yields
+  at least 0.5 t/ha). The level lowers these rain-fed yields gradually (10 %: 0.98 of unstressed, 30 %: 0.87, 50 %:
+  0.76, 70 %: 0.51, 80 %: 0.30).
+- **First fit, on CHIRPS v2** (13 Nov 2026, 27 seasons): **74 %**. Up to about 50 % the level hardly lowered the yields
+  (0.98–1.0): AquaCrop readjusts the stress each day from the biomass so far, so a season already short of water is not
+  penalised twice; above 60 % it bit (70 %: 0.79, 80 %: 0.36). The same fit on v2 with the 5 Dec engine gives 73 %
+  (24 seasons), so the change to 63 % is the rainfall record's, not the engine's: at 74 % the v3 seasons yield 0.42 of
+  unstressed, not the trials' 0.62. Seventeen seasons make the median a coarse one.
+- Kiboko's field (an irrigated trial: no rain enters) is unchanged by the record. An unfertilised dryland maize field
+  is at about 63–71 % in AquaCrop's terms.
 
-The scenario **No fertiliser** grows maize and sorghum at 74 % (sorghum takes maize's level: no sorghum nitrogen
-trial) and the bean at none (it fixes its nitrogen). 1 Oct 2026 run, early maize, median, from the stored outlook
-(before these fixes) to no fertiliser: Kapiti 5.30 → 1.37 t/ha, Kiboko 2.92 → 1.12. This forecast is wetter than most
+The scenario **No fertiliser** grows maize and sorghum at 63 % (74 % before the v3 refit; sorghum takes maize's level:
+no sorghum nitrogen trial) and the bean at none (it fixes its nitrogen). The weekly scenarios pick a new level up
+within seven days (its description is part of their hash). 1 Oct 2026 run at 74 %, early maize, median, from the
+stored outlook (before these fixes) to no fertiliser: Kapiti 5.30 → 1.37 t/ha, Kiboko 2.92 → 1.12. This forecast is wetter than most
 of the calibration seasons, so the stress is relaxed less than in the median season. The generic
 25 and 50 % levels stay as sensitivity scenarios.
 
@@ -459,7 +470,8 @@ Eight additions made with code and public data only. None changes the outlook's 
   comparison says nothing there. Neither is a measurement; soil moisture readings at the sites would settle it.
 - **Heat and cold at flowering** (`aquacrop_adapter.flowering_temperature`). AquaCrop's crop files start pollination
   heat stress at 40 °C for maize, sorghum and the bean, above the thresholds reported for them, so the model rarely
-  applies it here. Each member counts its flowering days above about 35 °C (maize), 36 °C (sorghum) and 32 °C
+  applies it here (and AquaCrop-OSPy applied it only above 45 °C, a bug fixed in *part 3*, which also adds the
+  published thresholds as an option). Each member counts its flowering days above about 35 °C (maize), 36 °C (sorghum) and 32 °C
   (bean), and its nights below the crop file's cold threshold; the summaries carry the share of members with any.
   Counted, not modelled: changing the model's thresholds needs evidence of heat damage at these sites.
 - **Temperature spread** (`data/seas5.py`, off by default). With `CROP_TEMPERATURE_SPREAD=1`, SEAS5 temperature is
@@ -471,6 +483,52 @@ Eight additions made with code and public data only. None changes the outlook's 
   the maximum canopy cover (±10 %), the reference harvest index (±15 %) and the normalised water productivity
   (±8 %): relative standard deviations, truncated at ±2, seeded. Phenology is not drawn. Its yield range beside the
   outlook's shows what the calibration adds to the weather's uncertainty.
+
+### More of AquaCrop, part 3 (November 2026)
+
+- **Weeding** (`aquacrop_stress`, scenarios `weeds_50_weeded_1`, `weeds_50_weeded_2`). AquaCrop's weeds keep one
+  relative cover all season. With weeding days the weeds start from a clean seedbed, regrow towards the season's
+  cover at 1/28 of it a day in the open, slowed by the crop's own cover (weeds under a closed canopy hardly grow), and
+  each weeding removes 90 % of them. Assumed levels; AquaCrop has no weeding events. Irrigated early maize on the
+  tests' synthetic season, weeds at 50 %:
+
+  | Weed-free | No weeding | Weeded once at 4 weeks | Twice, at 3 and 6 weeks | Once, late (60 days) |
+  |---|---|---|---|---|
+  | 6.87 t/ha | 0.61 of it | 0.87 | 0.95 | 0.73 |
+
+  Weeding in the crop's first six weeks recovers most of the loss; a late weeding much less.
+- **Salt in AquaCrop 7's cells** (`aquacrop_stress.SaltProfile`): the port of `calculate_saltcontent`,
+  `ConcentrateSalts` and the capillary rise's salt. Each compartment holds its salt in cells (fine pores and one
+  macropore cell), in solution and deposited above 100 g/L; infiltrating irrigation water's salt enters the wettest
+  cell, the wet cells mix, drainage empties the wettest cells first, neighbouring compartments exchange salt by their
+  soil water's ECsw, a water table's salt rises with capillary rise, and the salt that evaporation and the roots leave
+  behind gathers in the wettest cells at the end of each day, so it stays in the drying topsoil. Not ported: a water
+  table's horizontal inflow (the compartments under it are set to its ECgw). Irrigated maize on a saline soil, share
+  of the fresh soil's yield at ECe 2, 4, 6 and 8 dS/m: 0.93, 0.74, 0.51, 0.11 (before 0.92, 0.74, 0.53, 0.10; FAO 29
+  0.96, 0.72, 0.48, 0.24).
+- **A water table that rises and falls** (`aquacrop_adapter.groundwater`, scenario `gw_seasonal`): a depth per month,
+  interpolated daily (AquaCrop-OSPy's "Variable" method). The scenario's course is assumed (3 m in Aug-Sep, 1.5 m in
+  Dec-Jan, 2.5 m in Mar: a site near a river or a valley bottom); measured depths go in the site conditions below.
+- **A site's measured conditions in the outlook** (`data/site_conditions.py`, `site_conditions.yaml`). A site's
+  soil fertility stress, weeds and weeding, salinity or water table, once its managers or a soil test report them,
+  reach that site's AquaCrop outlook, benchmark and scenarios through its soil profile, so the forecast is still read
+  against a normal grown the same way; a scenario's own setting replaces the site's. The table is empty: nothing
+  changes until a site reports. AquaCrop only.
+- **Pollination heat stress** (`aquacrop_adapter.patch_pollination_heat`, `HEAT_POLLINATION`). AquaCrop-OSPy 3.1.0
+  compares the day's maximum with its two thresholds the wrong way round: no stress up to 45 °C, complete failure
+  above. FAO AquaCrop 7 lowers pollination from 40 °C to none at 45 °C; the patch applies that order in every run (an
+  outlook day above 40 °C at flowering is rare at these sites). The crops' published thresholds (maize 35, sorghum
+  36, bean 32 °C, complete failure 5 °C above) are a scenario (`heat_literature`) and, for every run,
+  `CROP_HEAT_THRESHOLDS=literature`, off until the hindcast shows it helps. Irrigated maize with 38 °C every day:
+  6.43 t/ha with the crop file's thresholds, 1.92 with the published ones (6.87 at 28 °C).
+- **Transplanting** (`aquacrop_adapter.transplant_kw`, scenario `transplanted`): seedlings raised 3 weeks in a nursery
+  and set out on the sowing date, about 50 cm2 each (FAO AquaCrop's transplanted crops; AquaCrop-OSPy reads the
+  planting method but never uses it): no germination to wait for (a patch germinates them at once), the canopy starts
+  from the seedlings' cover and every stage comes the nursery days' growing degree days sooner. On a synthetic rain-fed
+  season early maize that died when sown matured when transplanted (5.86 t/ha); sorghum matured either way (5.83 sown,
+  5.65 transplanted, three weeks sooner).
+- **Not done.** Perennial forage: AquaCrop-OSPy has no perennial crops; DSSAT's forage models are the better route.
+  Frost and tile drainage: FAO AquaCrop has neither process (frost is only its cold stress at pollination, which runs).
 
 ### Questions for partners (November 2026)
 
@@ -677,6 +735,13 @@ failure ROC area is the same (within 0.02) in 31 of 36 cells; 46 days of tempera
 units too little to change the yield ranking. These are AquaCrop's crops; 20 years and 10 members, so a cell's
 correlation is uncertain by about ±0.2.
 
+With 90% bootstrap intervals over the years (`scripts/validate_s2s.py`, S2S_VALIDATION.md), the forecast's rain adds
+skill over the observations alone (the difference's lower bound above 0) in 8 of the 36 cells: Genco Tana River
+(5 of 6), Kapiti early maize on 17 Oct and Livemo Memerush on 1 Nov. Those verdicts are shown in the Crop outlook
+tab beside the scores (`skill.json` "s2s" "verdicts"). The hindcast maps all 46 days with the reforecasts by lead; since
+Dec 2026 the live s2s-ecmwf run corrects its ENS days 1–15 the same way (before, with the SEAS5 mapping), so the
+hindcast and the run's correction now match on every forecast day.
+
 ### SEAS5 temperature (November 2026)
 
 With SEAS5 temperature the scores barely move: over the 14 years with SEAS5 files (rule 1) the rank correlation
@@ -779,12 +844,135 @@ at the maturity counted from sowing, so the crop "matured" in February with a ha
 t/ha; sown five days later, 7.8). In the first forecast 10 % of the grid's matured members (46 cells) and 14 % of
 the sites' had a harvest index below 0.15.
 
+### Regional projects (`crop_engine/regional/`, CRAFT-style, December 2026)
+
+The grid as a configurable project, run on the job queue (*Job queue*), CRAFT's way (the CCAFS Regional Agricultural
+Forecasting Toolbox): a project file names the region, the crop mask, the crops, the engines, the season and sowing
+rule, the weather (observed years, the hindcast, the outlook), the aggregation and the outputs; a planner turns it
+into jobs; an aggregator writes county tables, hindcast scores and a `grid.json` in the tab's format. **Opt-in: the
+daily update still runs `crop_engine.grid` as before** (its output and the published `grid.json` are unchanged).
+
+The cells, their weather, soil and sowing and the county sums are `grid.py`'s, the past forecasts
+`crop_engine/hindcast.py`'s: `grid.crop_cells`, `grid.inputs`, `hindcast.season` and `hindcast.ONSETS`,
+`grid.county_series`, `grid.area_mean`, `grid.verify` (now with the crop as a parameter, maize by default),
+`grid.publish`, `hindcast.scores`. The package only splits the work and gathers it. Checked member by member against
+those code paths run on the same cells (`python -m crop_engine.regional.check`; Taita Taveta's 13 cells, 5 Dec 2026):
+the AquaCrop normal of 2005–2016 156/156 seasons identical to `run_outlook.benchmark` (as `grid.benchmark` calls it),
+DSSAT's 156/156 to `grid.dssat_benchmark`'s tasks, the 2015 hindcast 325/325 member seasons to
+`hindcast.simulate`, and the outlook of 30 Nov (observations to that day) 325/325 to `grid.seasonal_run` (status,
+sowing and harvest dates, yield, sowings). Its `grid.json` has the published file's keys at every level (`meta` adds
+`project`).
+
+**Pilot, 5 Dec 2026: the eight eastern counties' Short Rains maize, hindcast 2015–2020.** 97 cells (0.52 million
+ha of rainfed maize), early maize, the FAO onset, the 1 Oct SEAS5 runs (25 members), the normal of 1993–2025
+simulated; AquaCrop for all six years, DSSAT for 2015–2016 only (its 2017–2020 jobs were cancelled to finish
+before the daily update). Commands: `run kenya_sr_maize --mode hindcast --units eastern --years 2011 2016 --n 3
+--out outputs/regional/pilot_eastern`, then 2011–2014 cancelled, `submit ... --years 2015 2020` and a second
+worker (`python -m crop_engine.jobs --db outputs/regional/queue.db worker --queue kenya_sr_maize --n 2`), then
+`aggregate ... --years 2015 2020`. The AquaCrop hindcast per county, against the same cells' crop in the observed weather
+(`vs_normal`) and against HarvestStat's county yields (6 years: 2015–2020):
+
+| County | Cells | Rank corr. with observed-weather crop | RPSS (terciles) | Rank corr. with reported yield: forecast | the normal |
+|---|---|---|---|---|---|
+| Embu | 7 | +0.60 | +0.37 | +0.27 | +0.64 |
+| Kajiado | 21 | +1.00 | +0.80 | +0.58 | +0.58 |
+| Kitui | 39 | +0.66 | +0.68 | +0.89 | +0.54 |
+| Machakos | 16 | +0.89 | +0.77 | +0.75 | +0.64 |
+| Makueni | 18 | +0.71 | +0.59 | +0.43 | +0.26 |
+| Meru | 12 | +0.83 | +0.79 | +0.03 | −0.03 |
+| Taita Taveta | 14 | +0.94 | +0.66 | +0.58 | +0.29 |
+| Tharaka Nithi | 8 | +0.49 | +0.51 | +0.31 | −0.37 |
+
+Six years is a test of the machinery, not a skill estimate: a rank correlation over 6 years needs +0.83 (one-sided) to
++0.89 (two-sided) to be significant at 5 %, and the detrended correlations in `counties_hindcast.csv` (4 degrees of freedom) are not
+interpretable. The normal's correlation with the reported yields over all shared years (`counties_normal.csv`,
+11–16 years) is AquaCrop +0.38 Taita Taveta, +0.34 Embu, +0.27 Machakos, between −0.18 and +0.12 elsewhere; DSSAT
+similar or lower (Meru −0.60, Tharaka Nithi −0.46).
+
+Timings on this machine (12 cores, shared with other runs that day): preparing the weather 394 s (normal 1993–2025
+and six forecast years; adding four more years later took 248 s and did not redo the normal); the normal 6,402
+seasons in 8 jobs, AquaCrop 0.80–0.86 s and DSSAT 0.47–0.69 s per season with 5 jobs at a time; the hindcast
+625 member seasons per job, AquaCrop 0.68–1.06 s and DSSAT 0.27–0.47 s per member season with 5 at a time,
+AquaCrop 0.25–0.41 s with 2 at a time. For an hour five AquaCrop jobs ran at 5.4–5.5 s per member season: the
+machine had less than 0.5 GB of memory free (CPU at 15 %); with fewer jobs at a time the speed came back. Plan on
+about 6 AquaCrop and 12 DSSAT member seasons per second on this machine, whatever the number of workers, and keep
+1 GB free per job. In all: about 26,000 member seasons, 16:34–18:41 with interruptions.
+
+**Sorghum outlook, eastern counties** (`run kenya_sr_sorghum --mode outlook --units eastern`, AquaCrop; DSSAT
+cancelled for time): 52 cells, the 1 Oct SEAS5 run with observations to 30 Nov 2026; weather 296 s, the normal (52
+cells x 33 years) 1,504 s, the outlook 573 s. Per county, the area-weighted mean yield as % of the normal's (as the maize tab):
+Kitui 165 % (above normal 0.96), Makueni 168 % (0.80), Taita Taveta 156 % (0.72), Machakos 136 % (0.56), Tharaka
+Nithi 110 %, Embu 97 %, Meru 76 % (below normal 1.00); Kajiado has one cell with almost no sorghum area in it and
+no terciles. The sorghum variety is not calibrated for these counties (its yields reach 5–6 t/ha in Embu) and
+HarvestStat has Short Rains sorghum for 2015–2016 only, so there is no county check; it shows that another crop
+mask and variety run through the same path to a `grid.json`.
+
+**The full grid hindcast** (276 maize cells, 2.17 million ha, 1993–2025, both engines): 227,700 member seasons per
+engine plus 18,216 seasons of the normal; at the rates above about 10.5 h of AquaCrop, 5.3 h of DSSAT and 1 h
+for the weather and the normal, so about 17 h on this machine, outside the daily update:
+
+```
+CROP_ENGINE_BASE=<main checkout> python -m crop_engine.regional run kenya_sr_maize --mode hindcast --n 3
+```
+A run stopped by `python -m crop_engine.jobs --db outputs/regional/queue.db stop` (or Ctrl+C) resumes where it
+was when the same command is run again. 1993–2016 alone takes about 12 h; the eastern counties alone (97 cells,
+1993–2025) about 6 h. Workers on other machines need the queue on a database they can all reach (Postgres; the
+SQLite file must not be shared over a network drive) and the data at the same paths.
+
+- **Projects**: `crop_engine/regional/projects/kenya_sr_maize.yaml` (the grid's maize: early maize, the FAO onset,
+  every county's cells with at least 300 ha of MapSPAM 2020 rainfed maize) and `kenya_sr_sorghum.yaml` (the
+  existing sorghum variety on the MapSPAM 2020 rainfed sorghum cells: 71 cells with at least 300 ha, 0.20 million
+  ha; 52 cells and 0.12 million ha in the eight eastern counties). Validated on load: Kenya only (HarvestStat's
+  counties, the Kenya analysis grid), 0.25° cells, MapSPAM rainfed maize, sorghum or bean, a variety of
+  `varieties.yaml`, a registered engine, a sowing rule of `config.PLANTING_RULES`, counties weighted by crop area.
+  `--units`, `--years`, `--engines`, `--out` override them for a run.
+- **Engines** (`regional/engines.py`): `aquacrop` and `dssat` (the water-limited crop, `potential=False`, as the
+  grid); another engine by name once registered (`register("apsim", Engine("apsim", "package.module:simulate",
+  needs_met=True, varieties=...))`) or by its dotted path in the project file.
+- **Jobs** (`regional/planner.py`): one `regional.prepare` job makes the cells' weather once for every mode asked
+  (`prepare.py`: `grid.inputs` takes 1.3 GB and 1.5 min for 97 cells; each year's arrays are stored, ~1 MB per
+  observed year, ~10 MB per forecast year for 97 cells), then `regional.simulate` jobs run one engine on a chunk of
+  25 cells (`runner.py`): the normal one job per chunk (all years), the hindcast one per chunk and year, the
+  outlook one per chunk. Every job has a dedupe key from the project's digest (what the simulations depend on), so
+  a run that stopped is resumed by running the same command again, and extending the years runs only the new
+  ones. A simulation job submitted before its weather exists fails and is retried after its backoff (`submit`
+  for workers elsewhere); `run` runs the prepare job first.
+- **The normal** is simulated by default (`normal_<engine>.json`, in the benchmark's format). With
+  `weather.normal_from: operational` (or `--normal-from operational`) `grid.py`'s own normal
+  (`outputs/crop_engine/grid/benchmark.json`, `benchmark_dssat.json`, made by the daily update; read only) is used
+  where it is the same configuration: the same variety and rule, every project cell in it, the years 1993–2025 and
+  its configuration hash the one `grid.py` would compute for its cells now. On 5 Dec 2026 it was not
+  (`7cc10ab55ff3`, 24 Nov, against today's `ab827f1bb45c`; DSSAT's likewise): 1,491 of the eight eastern counties'
+  3,201 cell seasons are sown on another day today, every one in 1998–2025 (the observed record changed under it;
+  the next `grid.py` run rebuilds it). The hash does not cover the observed rain or the FAO onsets themselves, so
+  the default is to simulate.
+- **Outputs** (`outputs/regional/<project>/`, or `--out`): `normal_<engine>.json`, `hindcast_<engine>.json` (per
+  cell and county: `hindcast.scores` of the forecasts against the same cells' observed-weather crop — rank
+  correlation of the median, RPSS of the terciles, failure Brier skill and ROC area — and per county the rank and
+  detrended correlations of the forecast's median and of the normal with the reported yields, HarvestStat, over
+  at least 6 shared years), `counties_hindcast.csv`, `counties_normal.csv` (`grid.verify` of the normal),
+  `grid.json` (outlook; `grid.publish`), the parts (`parts/<mode>/<engine>/<year>/<chunk>.json`), the stored
+  weather and the queue (`outputs/regional/queue.db`). DSSAT's run folders go to `<out>/dssat_runs`
+  (`CROP_ENGINE_DSSAT_RUNS`), not the daily update's.
+
+```
+python -m crop_engine.regional run kenya_sr_maize --mode hindcast --n 2      # normal + hindcast 1993–2025, scored
+python -m crop_engine.regional run kenya_sr_maize --mode hindcast --units eastern --years 2015 2020 --n 3
+python -m crop_engine.regional run kenya_sr_sorghum --mode outlook --n 2     # sorghum normal + outlook → grid.json
+python -m crop_engine.regional plan kenya_sr_maize --mode hindcast           # the jobs, without queueing them
+python -m crop_engine.regional submit kenya_sr_maize --mode hindcast         # queue them; workers anywhere:
+python -m crop_engine.jobs --db outputs/regional/queue.db worker --queue kenya_sr_maize --n 2
+python -m crop_engine.regional aggregate kenya_sr_maize --mode hindcast      # the outputs from the parts so far
+```
+(With the code in a worktree and the data in the main checkout: `CROP_ENGINE_BASE=<main checkout>`; everything is
+still written under the worktree's `outputs/regional/`.)
+
 ## Inputs
 
 | Input | Source | Notes |
 | :--- | :--- | :--- |
 | Rain 1–31 Aug | CHIRPS v3 observed (final, then preliminary; CHIRPS v2 before 26 Nov 2026, [CHIRPS_V3_SWITCH.md](CHIRPS_V3_SWITCH.md)) | |
-| Rain 1 Sep – 31 Dec | the run's joined members (`scripts/forecast_runs.py`) | observed → gap days → weather forecast → SEAS5 |
+| Rain 1 Sep – 31 Dec | the run's joined members (`scripts/forecast_runs.py`) | observed → gap days → weather forecast → SEAS5. The weather forecasts bias-corrected to CHIRPS as `scripts/blend_subseasonal.py` does: ECMWF ENS days 1–15 (s2s-ecmwf, mr-ecmwf_ens_median; since Dec 2026) and the extended range by lead with ECMWF's extended-range reforecasts, ENS first taken at their 1.5° grid points; GEFS and the deterministic models provisionally (the SEAS5 mapping for the same day); any of them provisionally when no reforecast date is within 7 days of the run. A crop run made with another correction (`forecast_runs.BC_SCHEME`, the run's `meta.bc_scheme`) is rebuilt even from the same observations |
 | Rain 1 Jan – 28 Feb | SEAS5 member, quantile-mapped to CHIRPS (`onset_rules.EXT_CACHE`) | as the Agri rules |
 | Rain 1–31 Mar | SEAS5 member k (1 Oct run, lead days 152–182), quantile-mapped to CHIRPS per site and day (`data/seas5.py`) | without the 182-day SEAS5 files: a declared climatological ensemble, member k the observed CHIRPS March of 1994 + (k mod 24); observed seasons use their own March |
 | Tmax, Tmin | ERA5-Land at the site (Open-Meteo archive); for the s2s-ecmwf and s2s-gefs runs, the sub-seasonal model's member paired with the rain, delta-corrected to ERA5-Land by lead day, to its last day (`data/s2s_temperature.py`); then SEAS5 member k bias-corrected to ERA5-Land (`data/seas5.py`) | per member (`tmax_c (member, site, time)`); the 1993–2016 day-of-year climatology where neither is available; the source of each day in `tmax_source` (`forecast` for the sub-seasonal days) |
@@ -1491,6 +1679,9 @@ at least 75 % of the trial-seasons. (`outputs/crop_engine/calibration/dssat/bean
   varieties, so it is not refitted.
 - **Starting water.** A quarter or three quarters of the available water instead of half changes a trial-season's
   yield by at most 0.36 t/ha (the bush median 4.06 and 4.04 against 4.03).
+- **On CHIRPS v3** (5 Dec 2026; the rain of each trial's cell from the record in use): unchanged. 14 of 14 bush-bean
+  trial-seasons at or above the best plots (kept), median 4.05 t/ha (4.03 on v2), ranking 0.09 (0.06), flowering
+  and maturity as before (the bean's phenology does not depend on the rain).
 
 ### DSSAT against AquaCrop and WOFOST (November 2026, `compare_engines --engine dssat`)
 
@@ -1603,6 +1794,13 @@ a season, so the pool at sowing decides the unfertilised yield, and it is the le
 (no site measures it). The organic factor (0.20 of SoilGrids' carbon / 10) still says a cropped dryland field's
 organic matter is far less active than DSSAT's default. The Machakos 2015 trial, read as sown on 4 Aug before, is
 a Long Rains trial sown on 8 Apr (*Yield data*), now grown below.
+
+**Refit on CHIRPS v3** (5 Dec 2026, the same command on the record in use, with the engine of that day): the ratio is
+0.93 at 0.5, 0.77 at 0.25, 0.64 at 0.20, 0.44 at 0.12 and 0.28 at 0.06 (38 seasons whose crop matures with 60 kg N/ha;
+41 on v2), and **0.19** gives 0.617. The factor stays **0.20** (0.635): the difference is inside the trials' own range
+(0.57–0.64) and smaller than the fit can tell apart, and a change would rebuild DSSAT's nitrogen-limited normal for
+nothing. The sites' own fields (`--nitrogen-sites`) give the same as before: Kiboko 0.1 at the regional starting
+nitrogen (its trial is irrigated, so the record does not enter), Kapiti's field 0.2, the regional value.
 
 First result (the 1 Oct 2026 forecast, FAO onset, with the first fit): early maize at Kiboko yields if sown 2.5 t/ha without
 fertiliser, 3.5 with 25 and 4.3 with 50 kg N/ha, against 4.7 with no nitrogen limit; sorghum 1.2, 1.8, 2.5 against
@@ -1918,6 +2116,111 @@ well (rank correlations −0.33 to +0.77).
   dependency. That, and the licence for operational use, are the user's decisions.
 - Next: sorghum's phenology and level (as the maize's); then an APSIM benchmark and hindcast, as DSSAT had, before
   any outlook use.
+
+## Job queue (`crop_engine/jobs/`, December 2026)
+
+A persistent queue for the engine's long runs: hindcasts and regional runs that take a night, should survive a
+stopped worker or a sleeping laptop, or be shared between machines (the PostgreSQL store). **Not used by the daily update**:
+`crop_engine.run_all` still runs its steps itself, one child process at a time under `proc.run_until`; nothing in the
+nightly path imports `crop_engine.jobs`.
+
+- **Store**: behind a small interface (`jobs/backend.py`, `Backend`), two implementations with the same rules:
+  - **SQLite** (the default): one file in WAL mode (`outputs/jobs/queue.db` of the checkout whose code runs, even with
+    `CROP_ENGINE_BASE` set; `--db PATH` or `CROP_JOBS_DB`). For workers on one machine: not safe over a network share.
+  - **PostgreSQL** (`jobs/pg.py`, December 2026): one database shared by workers on several machines. Chosen by a URL:
+    `--db postgresql://user@host:5432/dbname` (or `--dsn` with any libpq connection string, or `CROP_JOBS_DSN`, or
+    `CROP_JOBS_DB` set to the URL). Needs psycopg 3 (`pip install "psycopg[binary]"`, optional in
+    `crop_engine/requirements.txt`). Its tables (`crop_jobs`, `crop_job_workers`, `crop_job_control`) are created on
+    first use. A claim recovers expired leases and takes the next job with `SELECT ... FOR UPDATE SKIP LOCKED` in one
+    transaction; every time stored (leases, backoffs, a stop request) is the **server's** clock, so the machines'
+    clocks need not agree. A dropped connection is reopened and the call tried again (about 30 s).
+  - Choosing: `--dsn`, else `--db` (a `postgresql://` URL or a path), else `CROP_JOBS_DSN`, else `CROP_JOBS_DB`, else
+    the default file. `crop_engine.regional --db postgresql://...` works too (its `Path(--db)` is undone).
+- **A job**: kind, JSON args, priority (higher first, then oldest), dedupe key (unique: a key already queued, running
+  or done is not queued again; one that failed or was cancelled is queued again with its attempts reset), state
+  (`queued`, `running`, `done`, `failed`, `cancelled`), attempts / max attempts (3), backoff (30 s, doubled at each
+  failed attempt, at most an hour), a wall-clock time limit per attempt, lease and heartbeat, the worker and host,
+  created / started / finished / heartbeat times, the result (what the function returned: a path, a few numbers) and
+  the last error (its traceback), and the path of the last attempt's log.
+- **Kinds** (`jobs/registry.py`): a name → `package.module:function`; the job's args are its keyword arguments. A kind
+  may also be given as the dotted path itself. `demo.*` are synthetic jobs for the tests.
+- **Workers** (`jobs/worker.py`): `--n` jobs at a time, each attempt in its own child process
+  (`python -m crop_engine.jobs.child`), started by `crop_engine/proc.py`: on Windows in a kill-on-close job object,
+  so an attempt stopped at its time limit leaves nothing running (its own pool workers included), and a worker that
+  dies takes its children with it (on Linux the child asks for SIGKILL when its parent dies). A claim is one
+  `BEGIN IMMEDIATE` transaction: two workers never take the same job. Every lease / 4 the worker renews its jobs'
+  leases (default lease 120 s); a job no longer its own (cancelled, or recovered by another worker) is stopped.
+  A worker that dies stops heartbeating: at the next claim, by any worker, its jobs go back to the queue after the
+  backoff (or fail when their attempts are used up). The attempts' specs, results and logs are in `<queue>_runs/<job id>/`
+  beside the queue file (PostgreSQL: `outputs/jobs/pg_<db>@<host>_<port>_runs/` of the worker's checkout, on the
+  worker's own machine; `--run-dir` or `CROP_JOBS_RUN_DIR` to choose). One BLAS thread per child (as `run_all`).
+- **Stopping**: `python -m crop_engine.jobs stop` (or a first Ctrl+C / SIGTERM): the running workers finish their jobs
+  and exit; workers started later are not affected. A second Ctrl+C stops the children and gives their jobs back to
+  the queue without counting the attempt.
+
+```
+python -m crop_engine.jobs --db outputs/jobs/queue.db worker --n 2            # run jobs (Ctrl+C: drain, twice: stop)
+python -m crop_engine.jobs submit demo.sleep --args '{"seconds": 2}' --dedupe s2 --timeout 600 --priority 5
+python -m crop_engine.jobs submit --file jobs.jsonl      # one job per line: {"kind": ..., "args": {...}, "dedupe_key": ...}
+python -m crop_engine.jobs status                        # counts per queue and kind, mean and max times, running jobs, workers
+python -m crop_engine.jobs list --state failed           # newest first; show ID [--log] for one job in full
+python -m crop_engine.jobs retry --failed                # or retry ID ...; cancel ID ... | --queued [--running]
+python -m crop_engine.jobs purge --days 7                # finished jobs and their attempt folders
+python -m crop_engine.jobs run --file jobs.jsonl --n 2   # submit a batch, work it off, print the outcome (exit 1 if any failed)
+```
+
+From Python: `crop_engine.jobs.job(kind, args, dedupe_key=..., timeout_s=...)`, `submit(jobs, db)`, `wait(ids, db)` and
+`run_batch(jobs, n, db)` (submit, run a worker until the queue is empty, return the jobs).
+
+**Scaling out.** On one machine: more slots (`--n`) or more worker processes on the same file (each claims
+atomically). On several machines: the PostgreSQL store.
+
+1. **A server** every machine can reach (PostgreSQL 13 or later; tested with 16): a database and a role for the queue,
+   e.g. `CREATE ROLE jobs LOGIN PASSWORD '...'; CREATE DATABASE jobs OWNER jobs;`, port 5432 open to the workers'
+   machines only (`pg_hba.conf`; TLS with `?sslmode=require` across an untrusted network). The queue is small (a few
+   thousand rows): the smallest server or container will do.
+2. **The password stays out of the URL**: put it in `PGPASSWORD`, or in a pgpass file
+   (`%APPDATA%\postgresql\pgpass.conf` on Windows, `~/.pgpass` elsewhere: `host:5432:jobs:jobs:password`), and use
+   `postgresql://jobs@host:5432/jobs`. The queue's own messages mask a password (`status` prints
+   `postgresql://jobs:***@...`), but a URL on a command line is visible to the machine's other users and in shell
+   history, and other tools may print it (`crop_engine.regional` logs its `--db`).
+3. **On each machine**: the same code (a checkout of the same commit: a job's kind is a function the worker's
+   checkout imports), the venv with psycopg, then
+   ```
+   set CROP_JOBS_DSN=postgresql://jobs@dbhost:5432/jobs          (export ... on Linux; PGPASSWORD or pgpass as above)
+   python -m crop_engine.jobs worker --n 2 --queue kenya_sr_maize
+   ```
+   and submit from any of them (`python -m crop_engine.jobs submit ...`, `crop_engine.regional submit PROJECT
+   --db postgresql://...`). `status` shows every machine's workers; `stop` asks all of them to drain.
+4. **What is not shared by the queue: the data and the outputs.** The queue holds only the jobs (their args, results,
+   errors); a job's args name files by path, and its function reads its inputs and writes its outputs on the
+   machine that runs it. So every worker's machine needs **the same data at the same paths**: the same
+   `CROP_ENGINE_BASE` (the repository's data: weather, soils, the forecasts) and, for the regional runs, the project's
+   prepared weather and output folder (`outputs/regional/...`) at the path in the job's args, i.e. one shared folder
+   (a network drive mounted at the same letter or path on every machine) or a copy synced before and collected after.
+   A job that returns a path returns a path on its worker's machine. Logs stay on the worker's machine
+   (`log_path` in `show`); `purge` removes only the attempt folders it can see.
+5. Jobs should write their outputs atomically (a temporary file, then `os.replace`), since an attempt stopped at its
+   limit, or recovered from a dead worker (a machine that slept or lost the network for longer than the lease), is
+   run again, possibly on another machine.
+
+**Tests** (`tests/test_jobs.py`, synthetic jobs, about 20 s per store): 150 claims from four processes with no job
+taken twice; two worker processes running eight jobs each exactly once, and three running eighteen; priority order;
+dedupe and re-queue; retry with the backoff doubling; a job that always fails and one whose process dies; the time
+limit (a 60 s job stopped at 1 s); cancelling a running job; recovery of a job whose worker died, by its expired
+lease, both simulated and by killing a worker process mid-job; the CLI's `run`, `submit`, `status` and `purge`; the
+choice of store from `--db` and the environment, and the password's masking. Every queue test runs on both stores;
+the PostgreSQL ones only when `CROP_ENGINE_TEST_PG` gives a server (each test in its own schema, dropped after),
+and then also: no password in any output, the schema created by six openers at once, reconnecting after the server
+drops the connection, and the server's clock. A throwaway server for them:
+```
+docker run -d --rm --name jobs-pg -e POSTGRES_USER=jobs -e POSTGRES_DB=jobs -e POSTGRES_PASSWORD=throwaway \
+    -p 127.0.0.1:54329:5432 postgres:16-alpine -c shared_buffers=32MB
+set CROP_ENGINE_TEST_PG=postgresql://jobs:throwaway@127.0.0.1:54329/jobs
+python -m pytest -q crop_engine/tests/test_jobs.py          # then: docker stop jobs-pg
+```
+First run (December 2026, Windows, PostgreSQL 16 in Docker): 32 passed (13 on each store, 2 without a server, 4 on
+PostgreSQL only); by hand, 800 jobs claimed by eight processes with none taken twice (4 s).
 
 ## Testing
 

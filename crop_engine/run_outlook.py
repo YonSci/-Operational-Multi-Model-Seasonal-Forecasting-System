@@ -6,7 +6,7 @@ benchmark of the same crops grown in the observed weather of 1993–2025.
 
 Runs: the seasonal forecast itself (ECMWF SEAS5, Oct 01 + latest observations) and the latest run of every
 sub-seasonal and medium-range model on disk (scripts/forecast_runs.py). A run whose results were made from the same
-observations and configuration is skipped.
+observations, configuration and weather-forecast bias correction (forecast_runs.BC_SCHEME) is skipped.
 
 Second model: WOFOST 7.2 (adapters/wofost_adapter.py) grows the same members, sown on the same dates, for every
 variety with a WOFOST calibration in varieties.yaml (`wofost:`), when the run's weather has radiation, humidity and
@@ -55,7 +55,7 @@ from crop_engine.adapters import aquacrop_adapter as aq
 from crop_engine.adapters import dssat_adapter as dsa
 from crop_engine.adapters import wofost_adapter as wf
 from crop_engine.data import soil as soil_mod
-from crop_engine.data import soil_depth
+from crop_engine.data import site_conditions, soil_depth
 from crop_engine.data import weather as W
 from crop_engine.scenarios import planting as pl
 
@@ -107,8 +107,8 @@ def _observed_record(h):
 
 
 def config_hash(rules, sites):
-    """Changes when the varieties, rules, sites, season end, AquaCrop version, the adapter or its CO2 series change:
-    results made before are rebuilt."""
+    """Changes when the varieties, rules, sites, season end, AquaCrop version, the adapter or its CO2 series, a soil
+    depth restriction, a site's measured conditions or the heat thresholds change: results made before are rebuilt."""
     h = hashlib.sha1(C.VARIETIES_FILE.read_bytes())
     h.update(json.dumps(sorted(rules)).encode())
     h.update(json.dumps(sorted((s.id, s.lat, s.lon) for s in sites)).encode())
@@ -118,6 +118,13 @@ def config_hash(rules, sites):
     h.update(aq.CO2_FILE.read_bytes())
     h.update(json.dumps(soil_depth.restrictions()).encode())     # only the restrictions in effect (none: unchanged)
     h.update(Path(pl.__file__).read_bytes())
+    cond = site_conditions.in_effect()                           # a site's measured conditions (none: unchanged)
+    if cond:
+        from crop_engine.adapters import aquacrop_stress
+        h.update(json.dumps(cond).encode())
+        h.update(Path(aquacrop_stress.__file__).read_bytes())
+    if aq.HEAT_THRESHOLDS != "file":                             # CROP_HEAT_THRESHOLDS (off: unchanged)
+        h.update(aq.HEAT_THRESHOLDS.encode())
     _observed_record(h)
     return h.hexdigest()[:12]
 
@@ -545,6 +552,8 @@ def run_one(inp, meth, source, run, path, nwp_cache, rep_cells, varieties, rules
             out_sites[gid]["results"].setdefault(vk, {})[rk] = entry
     meta = {"id": rid, "source": source, "model_label": label, "run": f"{run}", "obs_end": f"{b.obs_end}",
             "members_kind": members, "segments": segs, "engine": ENGINE, "config_hash": chash,
+            "bc_scheme": fr.bc_scheme(source) if source in fr.SOURCES else None,
+            "bias_correction": (info or {}).get("bias_correction"),
             "second_engine": ({"engine": SECOND_ENGINE, "varieties": sorted({vk for _, vk, _ in wof})} if wof
                               else {"engine": SECOND_ENGINE, "varieties": [], "why_not": why}),
             "third_engine": ({"engine": THIRD_ENGINE, "varieties": sorted({vk for _, vk, _ in dss}), "config_hash": dhash}
@@ -651,7 +660,8 @@ def main():
         if p.exists() and not a.force:
             meta = json.loads(p.read_text(encoding="utf-8"))["meta"]
             same_dssat = not use_dssat or (meta.get("third_engine") or {}).get("config_hash") == dhash
-            if meta.get("obs_end") == f"{inp.b.obs_end}" and meta.get("config_hash") == chash and same_dssat:
+            if (meta.get("obs_end") == f"{inp.b.obs_end}" and meta.get("config_hash") == chash and same_dssat
+                    and fr.same_bc_scheme(meta, source)):
                 log(f"{rid}: already made from these observations; skipped")
                 continue
         try:

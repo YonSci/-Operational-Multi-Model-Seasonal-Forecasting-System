@@ -126,3 +126,195 @@ def test_a_coastal_cell_keeps_its_land_pixels():
     a[-5:, -5:] = np.nan                                            # an all-sea cell (south-east)
     m = dl.block_mean(a)
     assert m.shape == (len(dl.LAT), len(dl.LON)) and m[-1, 0] == 2.0 and np.isnan(m[0, -1])
+
+
+def test_a_preliminary_day_not_read_again_is_kept_from_the_year_file(monkeypatch, tmp_path):
+    # 8 Dec 2026: the 12 Nov preliminary file failed to read once, and the rebuilt year file ended on 11 Nov,
+    # dropping 12-30 Nov that the file already had. A day not read again is now kept from the file on disk.
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import datetime as dt
+    import pandas as pd
+    import xarray as xr
+    import fao_download_chirps_v3 as dl
+    monkeypatch.delenv(regions.CHIRPS_ENV, raising=False)
+    dest = tmp_path / "chirps_v3_p25_kenya_2026.nc"
+    monkeypatch.setattr(type(dl.REGION), "chirps_v3", lambda self, year: dest)
+    shape = (len(dl.LAT), len(dl.LON))
+    days = [dt.date(2026, 11, d) for d in range(1, 6)]               # final to 1 Nov, preliminary 2-5 Nov
+    old = days[:4]                                                   # the file on disk: 1-4 Nov
+    xr.Dataset({"precip": (("time", "lat", "lon"), np.stack([np.full(shape, 7.0, np.float32)] * len(old))),
+                "source": ("time", ["old"] * len(old))},
+               coords={"time": pd.to_datetime(old), "lat": dl.LAT, "lon": dl.LON}).to_netcdf(dest)
+    monkeypatch.setattr(dl, "SOURCE", "gee", raising=False)
+    monkeypatch.setattr(dl, "days_of", lambda year, last: days)
+    monkeypatch.setattr(dl, "gee_final", lambda year, want: {days[0]: np.full(shape, 1.0, np.float32)})
+    monkeypatch.setattr(dl, "listing", lambda url: [f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" for d in days])
+    unread = {dt.date(2026, 11, 3), dt.date(2026, 11, 5)}           # 3 Nov is in the file, 5 Nov is not
+    monkeypatch.setattr(dl, "read_prelim", lambda d: None if d in unread else np.full(shape, 2.0, np.float32))
+    dl.build_year(2026, 2)
+    with xr.open_dataset(dest) as ds:
+        got = [pd.Timestamp(t).date() for t in ds["time"].values]
+        assert got == days[:4]                                       # 3 Nov kept; stops before 5 Nov (in neither)
+        assert [float(ds["precip"].values[i].mean()) for i in range(4)] == [1.0, 2.0, 7.0, 2.0]
+        assert str(ds["source"].values[2]) == "old"
+
+
+def test_gaps_inside_the_final_record_are_filled(monkeypatch, tmp_path):
+    # 18 Dec 2026: Earth Engine had November but not 8 of its days. Only the days after the final record were filled,
+    # so the year file lost those 8 and the seasonal step stopped ("Observed CHIRPS prefix ... has gaps over land").
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import datetime as dt
+    import pandas as pd
+    import xarray as xr
+    import fao_download_chirps_v3 as dl
+    monkeypatch.delenv(regions.CHIRPS_ENV, raising=False)
+    dest = tmp_path / "chirps_v3_p25_kenya_2026.nc"
+    monkeypatch.setattr(type(dl.REGION), "chirps_v3", lambda self, year: dest)
+    shape = (len(dl.LAT), len(dl.LON))
+    days = [dt.date(2026, 11, d) for d in range(1, 7)]              # final 1, 4, 5 Nov; 2-3 Nov missing; prelim 6 Nov
+    xr.Dataset({"precip": (("time", "lat", "lon"), np.stack([np.full(shape, 7.0, np.float32)] * 5)),
+                "source": ("time", ["old"] * 5)},
+               coords={"time": pd.to_datetime(days[:5]), "lat": dl.LAT, "lon": dl.LON}).to_netcdf(dest)
+    monkeypatch.setattr(dl, "SOURCE", "gee", raising=False)
+    monkeypatch.setattr(dl, "days_of", lambda year, last: days)
+    monkeypatch.setattr(dl, "gee_final", lambda year, want: {d: np.full(shape, 1.0, np.float32)
+                                                             for d in (days[0], days[3], days[4])})
+    monkeypatch.setattr(dl, "listing", lambda url: [f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" for d in days])
+    unread = {dt.date(2026, 11, 3)}                                 # 2 Nov read again; 3 Nov kept from the file
+    monkeypatch.setattr(dl, "read_prelim", lambda d: None if d in unread else np.full(shape, 2.0, np.float32))
+    dl.build_year(2026, 2)
+    with xr.open_dataset(dest) as ds:
+        got = [pd.Timestamp(t).date() for t in ds["time"].values]
+        assert got == days                                          # no gap left
+        assert [float(ds["precip"].values[i].mean()) for i in range(6)] == [1.0, 2.0, 7.0, 1.0, 1.0, 2.0]
+        assert str(ds["source"].values[2]) == "old"
+
+
+def test_both_http_reads_of_the_v3_downloader_have_time_limits(monkeypatch):
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import fao_download_chirps_v3 as dl
+    seen = []
+
+    class Stop(BaseException):                                      # (read_final catches every Exception)
+        pass
+
+    def env(**kw):                                                  # records each read's GDAL options, then stops it
+        seen.append(kw)
+        raise Stop
+    monkeypatch.setattr(dl.rasterio, "Env", env)
+    monkeypatch.setattr(dl, "get", lambda url, tries=8: pytest.fail(f"network read: {url}"))
+    day = __import__("datetime").date(2026, 11, 4)
+    for read in (dl.read_final, dl.read_prelim):
+        with pytest.raises(Stop):
+            read(day)
+    assert len(seen) == 2
+    for kw in seen:
+        assert {k: kw.get(k) for k in dl.HTTP_LIMITS} == dl.HTTP_LIMITS
+
+
+def test_gdal_gives_up_on_a_server_that_never_answers():
+    """A local server that takes the connection and sends nothing: GDAL must fail within its limits (the option names
+    are right), not wait forever as it did on 18 Dec 2026."""
+    rasterio = pytest.importorskip("rasterio")                     # (not installed on CI)
+    import socket
+    import threading
+    import time
+    import fao_download_chirps_v3 as dl
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+    held, stop = [], threading.Event()
+
+    def accept():
+        srv.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                held.append(srv.accept()[0])                        # keep it open, answer nothing
+            except OSError:
+                pass
+    threading.Thread(target=accept, daemon=True).start()
+    limits = {**dl.HTTP_LIMITS, "GDAL_HTTP_TIMEOUT": "3", "GDAL_HTTP_LOW_SPEED_TIME": "2", "GDAL_HTTP_MAX_RETRY": "0"}
+    t0 = time.time()
+    try:
+        with rasterio.Env(**limits), pytest.raises(rasterio.errors.RasterioIOError):
+            rasterio.open(f"/vsicurl/http://127.0.0.1:{srv.getsockname()[1]}/silent.tif")
+    finally:
+        stop.set()
+        for c in held:
+            c.close()
+        srv.close()
+    assert time.time() - t0 < 30
+
+
+def test_a_server_that_drips_bytes_is_given_up_on(monkeypatch):
+    """urlopen's timeout counts each read; fetch() also stops a whole request that takes too long."""
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import http.server
+    import threading
+    import time
+    import fao_download_chirps_v3 as dl
+
+    class Drip(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", "100000")
+            self.end_headers()
+            try:
+                for _ in range(100):                                # 1 kB every 0.1 s: never idle, never done in 1 s
+                    self.wfile.write(b"x" * 1000)
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                pass
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Drip)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/drip.tif"
+    try:
+        t0 = time.time()
+        with pytest.raises(TimeoutError):
+            dl.fetch(url, limit=1)
+        assert time.time() - t0 < 5
+        assert len(dl.fetch(url, limit=60)) == 100000               # a slow file within its limit is read whole
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_a_gap_earth_engine_lacks_is_read_from_the_chc_final_file_first(monkeypatch, tmp_path):
+    # 18 Dec 2026: Earth Engine lacked 8 November days; CHC had them as final files, but only the preliminary files were
+    # tried and 2026-11-05's failed 5 times, so the seasonal step stopped on the gap again.
+    pytest.importorskip("rasterio")                                # (not installed on CI)
+    import datetime as dt
+    import pandas as pd
+    import xarray as xr
+    import fao_download_chirps_v3 as dl
+    monkeypatch.delenv(regions.CHIRPS_ENV, raising=False)
+    dest = tmp_path / "chirps_v3_p25_kenya_2026.nc"
+    monkeypatch.setattr(type(dl.REGION), "chirps_v3", lambda self, year: dest)
+    shape = (len(dl.LAT), len(dl.LON))
+    days = [dt.date(2026, 11, d) for d in range(1, 6)]              # Earth Engine: 1 and 5 Nov; 2, 3, 4 Nov missing
+    monkeypatch.setattr(dl, "SOURCE", "gee", raising=False)
+    monkeypatch.setattr(dl, "days_of", lambda year, last: days)
+    monkeypatch.setattr(dl, "gee_final", lambda year, want: {d: np.full(shape, 1.0, np.float32) for d in (days[0], days[4])})
+    on_chc = {days[1], days[2]}                                     # CHC: final files for 2 and 3 Nov
+    monkeypatch.setattr(dl, "listing", lambda url: [dl.final_url(d).rsplit("/", 1)[1] for d in on_chc] if "/final/" in url
+                        else [f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" for d in days])
+    final_read = {days[1]}                                          # 2 Nov read; 3 Nov's read fails -> preliminary
+    asked = []
+
+    def final(d, whole=True):
+        asked.append((d, whole))
+        return np.full(shape, 3.0, np.float32) if d in final_read else None
+    monkeypatch.setattr(dl, "read_final", final)
+    prelim_asked = []
+    monkeypatch.setattr(dl, "read_prelim", lambda d: prelim_asked.append(d) or np.full(shape, 2.0, np.float32))
+    dl.build_year(2026, 2)
+    assert sorted(asked) == [(days[1], False), (days[2], False)]    # window only: no whole-file download in a gap fill
+    assert sorted(prelim_asked) == [days[2], days[3]]               # not 2 Nov, which came from its final file
+    with xr.open_dataset(dest) as ds:
+        assert [pd.Timestamp(t).date() for t in ds["time"].values] == days
+        assert [float(ds["precip"].values[i].mean()) for i in range(5)] == [1.0, 3.0, 2.0, 2.0, 1.0]
+        assert str(ds["source"].values[1]).startswith("final sat (CHC")

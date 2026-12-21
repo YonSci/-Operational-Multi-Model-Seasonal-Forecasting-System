@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import CropRegionalPanel from './CropRegionalPanel.jsx'
 import CropHindcastPanel from './CropHindcastPanel.jsx'
+import VerificationNote, { cropVerdictText } from './S2SVerification.jsx'
+import IndexSeries from './IndexSeries.jsx'
 
 // Crop outlook (experimental): AquaCrop grown in every member of each forecast run at the Kenya monitored sites, sown on
 // the platform's onset date, compared with the same crop in the observed seasons of 1993–2025 (crop_engine/,
@@ -666,6 +668,7 @@ function SkillLine({ skill, source, sid, vk, rk }) {
         <strong style={{ color: 'var(--text-body)' }}>How past forecasts did</strong> (ECMWF extended-range reforecasts {skill.s2s.years?.join('–')},
         AquaCrop): rank correlation with the crop grown in the observed weather, observations only → with the forecast’s 46-day rain:
         {' '}{Object.entries(c).map(([md, x]) => `${fmtDate('2026-' + md)} ${r2(x.reference?.r)} → ${r2(x.forecast?.r)}`).join('; ')}.
+        {skill.s2s.verdicts?.[sid]?.[vk] && <> Verdict, with 90% bootstrap intervals over the 20 years (S2S_VALIDATION.md): {cropVerdictText(skill.s2s.verdicts[sid][vk], md => fmtDate('2026-' + md))}.</>}
       </p>)
   }
   return null
@@ -928,7 +931,12 @@ function ScenarioPanel({ data, loading, seasonal, sid, vk, rk, ruleLabel, msg })
         wider than the outlook&apos;s, the crop model&apos;s calibration matters as much as the weather.
         Bunds hold up to 10 cm of rain on the field until it soaks in. The other irrigation methods water every 7 days
         to field capacity, on a fixed schedule from sowing, at a constant 3 mm a day (drip), or count the net water a crop needs
-        to keep its root zone above 60 % (the requirement, not a practice). A water table feeds the root zone by capillary rise.
+        to keep its root zone above 60 % (the requirement, not a practice). A water table feeds the root zone by capillary rise;
+        the rising one goes from 3 m in August to 1.5 m in December and January (assumed, as near a river). Weeding: the weeds
+        start from a clean seedbed and regrow, slowly under the crop&apos;s canopy, and each weeding removes 90 % of them.
+        Heat at flowering from published thresholds lowers pollination from 35 C (maize), 36 C (sorghum) or 32 C (bean) in
+        place of the crop files&apos; 40 C. Transplanted seedlings are set out 3 weeks old on the sowing date, with no
+        germination to wait for.
         Soil fertility, weeds and salinity are FAO AquaCrop 7&apos;s methods, added to AquaCrop-OSPy: a fertility stress level
         (its generic crop response), the weeds&apos; share of the canopy, and salt from the soil, the irrigation water or the
         water table (one season from that start: salt builds up over years). These levels are assumed, not measured at the site;
@@ -1113,6 +1121,7 @@ export default function CropOutlookTab({ country, selectedSite, season, initId, 
 
   const site = ix.sites[sid]
   const v = ix.varieties[vk]
+  const seriesPlace = { lat: site.lat, lon: site.lon, name: site.name }
   const summary = ix.summaries?.[run.id]?.[sid]?.[vk]?.[rk]
   const res = runQ.data?.sites?.[sid]
   const members = res?.results?.[vk]?.[rk]?.members ?? []
@@ -1174,6 +1183,7 @@ export default function CropOutlookTab({ country, selectedSite, season, initId, 
                                 fontSize: 14, lineHeight: 1.55, maxWidth: 860 }}>
         First calibration only (maize and sorghum, against trials at Kiboko), not verified: use for discussion, not as advice. Yields
         are water-limited (no nutrient, pest or management losses), so they are higher than most smallholder fields get.
+        {run?.verification?.label && <div style={{ marginTop: 6 }}><VerificationNote v={run.verification} prefix={`Weather forecast of this run (${run.model_label})`}/></div>}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3" style={{ margin: '18px 0' }}>
@@ -1301,6 +1311,10 @@ export default function CropOutlookTab({ country, selectedSite, season, initId, 
 
       <div style={{ marginTop: 18 }}>
         <HistoryPanel hist={histQ.data} loading={histQ.isLoading} source={run.source} sid={sid} vk={vk} rk={rk} thr={v.failure_t_ha} msg={msg}/>
+      </div>
+
+      <div id="crop-greenness" style={{ marginTop: 18, scrollMarginTop: 12 }}>
+        <IndexSeries key={sid} place={seriesPlace}/>
       </div>
 
       <div id="crop-hindcast" style={{ marginTop: 18, scrollMarginTop: 12 }}>

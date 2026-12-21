@@ -1,0 +1,34 @@
+name: Supabase keep-alive
+
+# Free Supabase projects pause after about 7 days without activity, and then My farms and watches fail ("Failed to
+# fetch", then 503). Once a day this reads a farm that does not exist through the live backend: a real query on the
+# farms table, which counts as activity. It runs on GitHub, so it does not need the PC that runs the daily update.
+#   404 "farm not found" = the database answered (pass)
+#   503 = storage unreachable or the farm tables missing (fail: GitHub emails the repository owner)
+on:
+  schedule:
+    - cron: "17 6 * * *"          # 06:17 UTC = 09:17 EAT, away from the 19:30 EAT update
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Query the farms table through the backend
+        env:
+          API: https://operational-multi-model-seasonal-1t6w.onrender.com
+        run: |
+          # the backend may be asleep (Render free tier): allow a slow first answer and try a few times
+          for i in 1 2 3 4; do
+            code=$(curl -s -o body.txt -w '%{http_code}' --max-time 180 \
+                   -H 'X-Farm-Key: keep-alive' "$API/farms/00000000-0000-0000-0000-000000000000" || true)
+            echo "attempt $i: HTTP $code $(head -c 300 body.txt 2>/dev/null)"
+            if [ "$code" = "404" ]; then echo "database reached"; exit 0; fi
+            sleep 30
+          done
+          echo "::error::Supabase did not answer through the backend (last HTTP $code). The project may be paused: restore it in the Supabase dashboard."
+          exit 1

@@ -22,9 +22,15 @@ process_ecmwf_september.py):
     (all 20 hindcast years × 10 members, leads L ± REFC_LEAD_WINDOW, same 1.5° grid as the real-time forecast) and
     the observed sample is CHIRPS on the same valid days of the same years, so the mapping also corrects how the
     model's bias changes with lead. Leads with no reforecast date close enough fall back to the provisional mapping.
-  ENS days 1-15: provisional, the transfer the SEAS5 run uses for the same valid day (SEAS5 October-start
-    hindcasts 1993–2016, all members). The reforecasts are on a 1.5° grid and ENS is 0.25°, so the reforecast
-    mapping would over-correct ENS's sharper rainfall.
+  ENS days 1-15 (s2s-ecmwf and mr-ecmwf_ens_median, from Dec 2026): the same reforecast mapping, by lead from the
+    ENS run date. The reforecasts are on the 1.5° grid and ENS is 0.25°; a mapping built from the 1.5° point values
+    is not meant for ENS's own 0.25° cells, so ENS is first taken at the reforecasts' 1.5° grid points (bilinear,
+    to_points) and then put on the 0.25° grid by nearest point, as the extended range is: ENS days 1-15 then carry
+    the grid and correction verified on the reforecasts (S2S_VALIDATION.md). A run with no
+    reforecast model-version date within REFC_MAX_GAP days keeps the provisional mapping on ENS's own 0.25° field
+    (logged, and named in the run's bias_correction).
+  Provisional: the transfer the SEAS5 run uses for the same valid day (SEAS5 October-start hindcasts 1993–2016, all
+    members). GEFS and the medium-range models (forecast_runs.py) keep it.
 
 Output: outputs/ecmwf_oct_s2s/blend_<year>.nc  (precip: member, day, lat, lon; day 0 = window start, 1 Sep)
         and blend_<year>.json (the sources and dates of every segment)
@@ -99,6 +105,27 @@ def load_reforecasts(refc_dir, lat, lon):
             out[d] = (da.hyear.values, da.reindex(lat=lat, lon=lon, method="nearest").values.astype(np.float32))
     return out
 
+
+def reforecast_grid(refc_dir):
+    """The reforecasts' own 1.5° grid (lat, lon), or None without reforecasts."""
+    ps = sorted(Path(refc_dir).glob("refc_tp_*_kenya.nc"))
+    if not ps:
+        return None
+    with xr.open_dataarray(ps[0]) as da:
+        return da.lat.values, da.lon.values
+
+
+def to_points(da, glat, glon):
+    """A 0.25° field (..., lat, lon) at the points of the coarse grid (glat, glon), bilinear (ENS's 0.25° points sit
+    midway between, so the mean of the four around each point); points just outside the field (within half a coarse
+    cell) take the nearest value, points further out are NaN. The ECMWF 1.5° products are values at the grid points,
+    not cell means: on the Oct-Nov 2026 runs ENS interpolated this way has the extended range's spread and heavy-rain
+    quantiles (s.d. 5.2 mm, 99th percentile 24 mm, days 1-15 over Kenya), a cell mean is smoother (4.6, 21)."""
+    out = da.interp(lat=glat, lon=glon)
+    half = 0.5 * float(np.abs(np.diff(glat)).min())
+    near = da.reindex(lat=glat, lon=glon, method="nearest", tolerance=half)
+    return out.fillna(near).astype(np.float32)
+
 class Blender:
     """The operational year's 25 SEAS5 "+ latest obs" members with weather forecasts joined in, for any run on disk.
     Shared by this script (the daily ECMWF run) and forecast_runs.py (every model and run date). Every joined run
@@ -122,9 +149,11 @@ class Blender:
         hist = self.base / regions.get("kenya").chirps_hist.relative_to(regions.BASE_DIR)
         self.chirps = chirps_daily(hist, self.lat, self.lon)
         self.refc = load_reforecasts(self.base / refc_dir, self.lat, self.lon)
+        self.refc_grid = reforecast_grid(self.base / refc_dir)
         self.c_idx, self.c_val = chirps_all(hist, self.lat, self.lon) if self.refc else ({}, None)
         self.raw, self.qm = None, {}
-        self.bc_used = {"reforecast": 0, "provisional": 0}
+        self.bc_used = {"reforecast": 0, "provisional": 0}           # extended-range and gap days
+        self.ens_bc_used = {"reforecast": 0, "provisional": 0}       # ENS days
 
     @staticmethod
     def init_of(path):
@@ -161,13 +190,29 @@ class Blender:
             f[:, i, j] = fn(field[:, i, j])
         return f
 
+    def refc_dates(self, init):
+        """The reforecast model-version dates pooled for a run started on init (within REFC_MAX_GAP days)."""
+        return [m for m in self.refc if abs((m - init).days) <= REFC_MAX_GAP]
+
     def correct_ext(self, field, init, d):
-        """ECMWF extended range, run started on init, valid day d: mapping from the reforecasts by lead."""
-        lead = (d - init).days + 1
-        near = [m for m in self.refc if abs((m - init).days) <= REFC_MAX_GAP]
-        if not near:
+        """ECMWF extended range, run started on init, valid day d: mapping from the reforecasts by lead (the
+        provisional mapping when no reforecast date is close enough)."""
+        f = self.correct_refc(field, init, d)
+        if f is None:
             self.bc_used["provisional"] += 1
             return self.correct(field, d)
+        self.bc_used["reforecast"] += 1
+        return f
+
+    def correct_refc(self, field, init, d):
+        """The reforecast mapping of a run started on init for valid day d (lead (d - init) + 1): model sample the
+        reforecasts of refc_dates(init), all hyears and members, leads L ± REFC_LEAD_WINDOW; observed sample CHIRPS on
+        the same valid days of the same years. field (member, lat, lon), a 1.5° field on the target grid → corrected copy, or None
+        when no reforecast date is close enough."""
+        lead = (d - init).days + 1
+        near = self.refc_dates(init)
+        if not near:
+            return None
         lo, hi = max(1, lead - REFC_LEAD_WINDOW), lead + REFC_LEAD_WINDOW
         s_pool, c_days = [], []
         for m in near:
@@ -182,8 +227,41 @@ class Blender:
         for i, j in np.argwhere(self.lm):
             c, s = c_pool[:, i, j], s_pool[:, i, j]
             f[:, i, j] = _build_qm_transfer(c[~np.isnan(c)], s[~np.isnan(s)])(field[:, i, j])
-        self.bc_used["reforecast"] += 1
         return f
+
+    def ens_fields(self, ens_path):
+        """An ENS run's members: (days, run date, its 0.25° field (member, day, lat, lon) on the target grid, and the
+        same at the reforecasts' 1.5° grid points (to_points) put on the target grid by nearest point as the extended
+        range is, or None without reforecasts near the run date). The coarse field falls back to the 0.25° one where
+        no 1.5° point has an ENS value (outside ENS's box)."""
+        da = xr.open_dataset(ens_path)["precip"]
+        days = [d.date() for d in da.time.to_index()]
+        fine = self.regrid(da).values.astype(np.float32)
+        coarse = None
+        if self.refc_grid is not None and self.refc_dates(days[0]):
+            c = self.regrid(to_points(da, *self.refc_grid)).values
+            coarse = np.where(np.isfinite(c), c, fine).astype(np.float32)
+        return days, days[0], fine, coarse
+
+    def correct_ens(self, fine, coarse, run, d):
+        """ENS day d of the run started on `run`: the reforecast mapping on the 1.5° field (as the extended range),
+        else the provisional mapping on the 0.25° field. fine, coarse (member, lat, lon) → corrected copy."""
+        f = self.correct_refc(coarse, run, d) if coarse is not None else None
+        if f is None:
+            self.ens_bc_used["provisional"] += 1
+            return self.correct(fine, d)
+        self.ens_bc_used["reforecast"] += 1
+        return f
+
+    def ens_bc_text(self, run):
+        """The bias correction of an ENS run's days, for its metadata (and the log when it falls back)."""
+        u = self.ens_bc_used
+        if u["reforecast"] and not u["provisional"]:
+            return (f"reforecast (ECMWF extended-range reforecasts by lead, ENS at their 1.5° grid points; "
+                    f"{len(self.refc_dates(run))} model-version dates within {REFC_MAX_GAP} days)")
+        print(f"[blend] ENS run {run}: no reforecast model-version date within {REFC_MAX_GAP} days "
+              f"({len(self.refc)} on disk); ENS days corrected provisionally")
+        return "provisional (SEAS5 October-start quantile mapping for the same valid day; no reforecasts near the run date)"
 
     # ── building blocks ─────────────────────────────────────────────────────
     def start(self, run):
@@ -224,9 +302,8 @@ class Blender:
         """ECMWF ENS days 1–15 (member k → member k), then the extended range (run ext_path, else the latest run
         started before the ENS run) to its day 46. The daily "+ weather forecasts" run."""
         self.bc_used = {"reforecast": 0, "provisional": 0}
-        ens = self.regrid(xr.open_dataset(ens_path)["precip"])
-        ens_days = [d.date() for d in ens.time.to_index()]
-        run = ens_days[0]
+        self.ens_bc_used = {"reforecast": 0, "provisional": 0}
+        ens_days, run, e, ec = self.ens_fields(ens_path)
         if ext_path is None:
             ext_path = max((p for i, p in self.ext_by_init.items() if i < run), key=self.init_of)
         ext = xr.open_dataset(ext_path)["precip"]
@@ -236,11 +313,13 @@ class Blender:
         ext_seg = [d for d in self.season_days(ext_days) if d > ens_seg[-1]]
         print(f"[blend] {self.year}: observed to {self.obs_end}; gap {len(gap)} d; ENS {ens_seg[0]}–{ens_seg[-1]} "
               f"({Path(ens_path).stem}); extended range {ext_seg[0]}–{ext_seg[-1]} (run {ext_init}); SEAS5 after")
-        self.need(ext_seg[-1])
-        e = ens.values.astype(np.float32)                                     # (50, 15, lat, lon)
-        for d in ens_seg:
-            blend[:, self.day(d)] = self.correct(e[:N_MEMBERS, ens_days.index(d)], d)
+        if ec is None or not self.refc_dates(ext_init):                       # provisional days ahead: the SEAS5
+            self.need(ext_seg[-1])                                            # hindcasts once, to the last of them
+        for d in ens_seg:                                                     # e, ec (50, 15, lat, lon)
+            k = ens_days.index(d)
+            blend[:, self.day(d)] = self.correct_ens(e[:N_MEMBERS, k], None if ec is None else ec[:N_MEMBERS, k], run, d)
             source[self.day(d)] = f"ENS {Path(ens_path).stem.split('_')[2]}"
+        ens_bc = self.ens_bc_text(run)
         x = self.regrid(ext).values.astype(np.float32)[1:]                   # perturbed members 1..100
         xc = np.stack([self.correct_ext(x[:, ext_days.index(d)], ext_init, d) for d in ext_seg], axis=1)
         pair = self.join_ranked(blend, xc, ext_seg)
@@ -252,12 +331,12 @@ class Blender:
                 "ext_run": str(ext_init), "gap": [str(gap[0]), str(gap[-1])] if gap else None,
                 "ens_days": [str(ens_seg[0]), str(ens_seg[-1])], "ext_days": [str(ext_seg[0]), str(ext_seg[-1])],
                 "seasonal_from": str(ext_seg[-1] + dt.timedelta(days=1)), "ext_members": (pair + 1).tolist(),
-                "bias_correction": f"ENS: provisional (SEAS5 October-start quantile mapping for the same valid day); "
+                "bias_correction": f"ENS: {ens_bc}; "
                                    f"extended range: {ext_bc} ({len(self.refc)} reforecast model-version dates on disk)",
-                "ext_days_bc": dict(self.bc_used)}
+                "ext_days_bc": dict(self.bc_used), "ens_days_bc": dict(self.ens_bc_used)}
         weather = {"ens_run": f"{ens_run:%Y-%m-%d} {ens_run:%H} UTC", "ens_days": "/".join(info["ens_days"]),
                    "ext_run": f"{ext_init} 00 UTC", "ext_days": "/".join(info["ext_days"]),
-                   "seasonal_from": info["seasonal_from"], "bias_correction": f"ENS provisional; extended range {ext_bc}",
+                   "seasonal_from": info["seasonal_from"], "bias_correction": f"ENS {ens_bc.split(' (')[0]}; extended range {ext_bc}",
                    "experimental": "yes"}
         segs = [("gap", gap), ("ens", ens_seg), ("ext", ext_seg)]
         return blend, info, weather, self.segments(segs, {"ens": f"ECMWF ENS, run {ens_run:%Y-%m-%d}",
@@ -304,17 +383,20 @@ class Blender:
         return blend, info, self.segments([("gap", gap), ("fc", seg)], {"fc": f"{label}, run {run}"})
 
     def ens_only(self, ens_path):
-        """ECMWF ENS days 1–15 (member k → member k), then SEAS5 (the medium-range view of ENS)."""
-        ens = self.regrid(xr.open_dataset(ens_path)["precip"])
-        days = [d.date() for d in ens.time.to_index()]
-        blend, source, gap = self.start(days[0])
+        """ECMWF ENS days 1–15 (member k → member k), then SEAS5 (the medium-range view of ENS); ENS corrected as in
+        ecmwf()."""
+        self.ens_bc_used = {"reforecast": 0, "provisional": 0}
+        days, run, e, ec = self.ens_fields(ens_path)
+        blend, source, gap = self.start(run)
         seg = self.season_days(days)
-        e = ens.values.astype(np.float32)
+        if ec is None and seg:
+            self.need(seg[-1])
         for d in seg:
-            blend[:, self.day(d)] = self.correct(e[:N_MEMBERS, days.index(d)], d)
+            k = days.index(d)
+            blend[:, self.day(d)] = self.correct_ens(e[:N_MEMBERS, k], None if ec is None else ec[:N_MEMBERS, k], run, d)
         info = {"year": self.year, "obs_end": str(self.obs_end), "run": str(days[0]), "gap": [str(gap[0]), str(gap[-1])] if gap else None,
                 "fc_days": [str(seg[0]), str(seg[-1])], "seasonal_from": str(seg[-1] + dt.timedelta(days=1)),
-                "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)"}
+                "bias_correction": self.ens_bc_text(run), "ens_days_bc": dict(self.ens_bc_used)}
         return blend, info, self.segments([("gap", gap), ("fc", seg)], {"fc": f"ECMWF ENS (25 members), run {days[0]}"})
 
     def ens_days_left(self, ens_path):
@@ -366,8 +448,8 @@ def main():
     (out_dir / "run_meta.json").write_text(json.dumps(
         {"init": f"{b.year}-10-01", "obs_end": str(b.obs_end), "obs_end_doy": doy(b.obs_end), "weather": weather,
          "updated": info["created"]}, indent=1))
-    print(f"[blend] extended-range days bias-corrected with the reforecasts: {b.bc_used['reforecast']}, "
-          f"provisionally: {b.bc_used['provisional']}")
+    print(f"[blend] bias-corrected with the reforecasts / provisionally: ENS days {b.ens_bc_used['reforecast']} / "
+          f"{b.ens_bc_used['provisional']}, extended-range and gap days {b.bc_used['reforecast']} / {b.bc_used['provisional']}")
     print(f"[blend] wrote {out_dir / f'blend_{b.year}.nc'}")
 
 

@@ -90,14 +90,36 @@ def log(msg):
     print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
 
 
+# Limits on GDAL's own HTTP reads (/vsicurl). Without them a connection the CHC server stops answering is waited on forever,
+# and only update_forecast's 30-min step limit ends the download (18 Dec 2026: no output for 30 min). A request that
+# takes longer, or moves less than 1 kB/s for a minute, fails and is retried like any other read error.
+HTTP_LIMITS = dict(GDAL_HTTP_CONNECTTIMEOUT="30", GDAL_HTTP_TIMEOUT="180",
+                   GDAL_HTTP_LOW_SPEED_LIMIT="1024", GDAL_HTTP_LOW_SPEED_TIME="60")
+
+
 class Refused(RuntimeError):
     """The CHC server refused access (HTTP 403), e.g. after too many requests: stop and try again later."""
+
+
+GET_SECONDS = 600                                    # one whole request (a full 0.05° file is ~0.2 MB/s from CHC)
+
+
+def fetch(url, limit=GET_SECONDS):
+    """The body of url, read in parts: urlopen's timeout counts each read only, so a server that drips bytes would never
+    time out; this stops the request once it has taken more than limit seconds."""
+    t0, buf = __import__("time").monotonic(), io.BytesIO()
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fao-wb"}), timeout=60) as r:
+        while part := r.read1(1 << 16):              # (read1: what has come, so the limit is checked often)
+            buf.write(part)
+            if __import__("time").monotonic() - t0 > limit:
+                raise TimeoutError(f"{url}: not read in {limit} s")
+    return buf.getvalue()
 
 
 def get(url, tries=8):
     for i in range(tries):
         try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fao-wb"}), timeout=300).read()
+            return fetch(url)
         except Exception as exc:
             if "404" in str(exc):
                 return None
@@ -121,21 +143,24 @@ def final_url(day):
     return f"{CHC}/final/rnl/p25/{day.year}/chirps-v3.0.rnl.{day:%Y.%m.%d}.tif"
 
 
-def read_final(day):
+def read_final(day, whole=True):
     """The region's window of one final file → (lat, lon) mm/day ("sat": 0.05° averaged onto the cells). Only the region's
     rows are read over HTTP (the CHC server is slow, ~0.2 MB/s, but answers many small range requests in parallel);
-    whole-file download as fallback."""
+    whole-file download as fallback (whole=False: None instead, for a caller that has another source to try)."""
     url = final_url(day)
     a = None
     for _ in range(3):
         try:
-            with rasterio.Env(GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", CPL_VSIL_CURL_CHUNK_SIZE="65536"):
+            with rasterio.Env(GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", CPL_VSIL_CURL_CHUNK_SIZE="65536",
+                              **HTTP_LIMITS):
                 with rasterio.open("/vsicurl/" + url) as src:
                     a = src.read(1, window=from_bounds(*BOUNDS, src.transform)).astype(np.float32)
             break
         except Exception:
             continue
     if a is None:
+        if not whole:
+            return None
         b = get(url)
         if b is None:
             return None
@@ -158,7 +183,7 @@ def read_prelim(day, tries=5):
     for i in range(tries):
         try:
             with rasterio.Env(GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES",
-                              GDAL_HTTP_MAX_RETRY="4", GDAL_HTTP_RETRY_DELAY="20"):
+                              GDAL_HTTP_MAX_RETRY="4", GDAL_HTTP_RETRY_DELAY="20", **HTTP_LIMITS):
                 with rasterio.open(url) as src:
                     a = src.read(1, window=from_bounds(*BOUNDS, src.transform)).astype(np.float32)
             break
@@ -194,6 +219,21 @@ def gee_final(year, want):
     return out
 
 
+def kept_days(dest):
+    """{day: ((lat, lon) mm/day, source)} of the year file already written, for days a new run cannot read again; {}
+    when there is no file or it cannot be read."""
+    if not dest.exists():
+        return {}
+    try:
+        with xr.open_dataset(dest) as ds:
+            src = ds["source"].values if "source" in ds else ["?"] * ds.sizes["time"]
+            return {pd.Timestamp(t).date(): (ds["precip"].values[i].astype(np.float32), str(src[i]))
+                    for i, t in enumerate(ds["time"].values)}
+    except Exception as exc:
+        log(f"  {dest.name}: not read ({str(exc)[:80]}); no days kept from it")
+        return {}
+
+
 def days_of(year, last):
     d = pd.date_range(f"{year}-01-01", min(pd.Timestamp(f"{year}-12-31"), pd.Timestamp(last)))
     return [x.date() for x in d if x.month in months()]
@@ -217,18 +257,59 @@ def build_year(year, workers):
         with ThreadPoolExecutor(workers) as ex:
             arrs = dict(zip(fin, ex.map(read_final, fin)))
         src = {d: f"final {prod} ({'p25' if prod == 'rnl' else 'p05 → 0.25°'})" for d in fin if arrs.get(d) is not None}
+    # days the final record lacks: gaps inside it, and the days after it (the preliminary record). 18 Dec 2026: Earth
+    # Engine had November but not 8 of its days; only the days after the final record were filled, so the year file
+    # lost those 8 and the seasonal step stopped on the gaps ("Observed CHIRPS prefix for 2026 has gaps over land").
+    gaps = [d for d in want if d not in src and fin and d < max(fin)]
     rest = [d for d in want if d not in src and (not fin or d > max(fin))]
+    pre = set(listing(f"{CHC}/prelim/sat/{year}/")) if rest or gaps else set()
+    old = kept_days(dest) if rest or gaps else {}
+    if gaps:                    # CHC's own final file, else the preliminary day, else the day the year file already has
+        n_fin = n_pre = n_old = 0
+        # 18 Dec 2026: Earth Engine lacked 8 November days that CHC already had as final files (dated 16 Dec); only the
+        # preliminary files were tried, 2026-11-05's failed 5 times, and the seasonal step stopped on the gap again.
+        # Window reads only (whole=False): a whole-file download per day would not fit the step's time limit.
+        if SOURCE == "gee":
+            on_chc = set(listing(final_url(gaps[0]).rsplit("/", 1)[0] + "/"))
+            listed = [d for d in gaps if final_url(d).rsplit("/", 1)[1] in on_chc]
+            with ThreadPoolExecutor(min(workers, PRELIM_WORKERS)) as ex:
+                for d, a in zip(listed, ex.map(lambda x: read_final(x, whole=False), listed)):
+                    if a is not None:
+                        arrs[d], src[d] = a, f"final {prod} (CHC, p05 → 0.25°)"
+                        n_fin += 1
+        listed = [d for d in gaps if d not in src and f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" in pre]
+        with ThreadPoolExecutor(min(workers, PRELIM_WORKERS)) as ex:
+            got = dict(zip(listed, ex.map(read_prelim, listed)))
+        for d in gaps:
+            if d in src:
+                continue
+            if got.get(d) is not None:
+                arrs[d], src[d] = got[d], "prelim sat p05→p25"
+                n_pre += 1
+            elif d in old:
+                arrs[d], src[d] = old[d]
+                n_old += 1
+        left = [d for d in gaps if d not in src]
+        log(f"  {year}: {len(gaps)} day(s) missing from the final record: {n_fin} final from CHC, {n_pre} preliminary, "
+            f"{n_old} kept from {dest.name}" + (f"; still missing: {', '.join(map(str, left))}" if left else ""))
     if rest:
-        pre = set(listing(f"{CHC}/prelim/sat/{year}/"))
         rest = [d for d in rest if f"chirps-v3.0.prelim.{d:%Y.%m.%d}.tif" in pre]
         if rest:
             log(f"  {year}: {len(rest)} preliminary day(s) {rest[0]} – {rest[-1]} (0.05° window over HTTP)")
+            n_kept = 0
             with ThreadPoolExecutor(min(workers, PRELIM_WORKERS)) as ex:
                 for d, a in zip(rest, ex.map(read_prelim, rest)):
-                    if a is None:                        # keep the record contiguous: stop at the first day missed
+                    if a is None and d in old:           # not read this time: keep the day the year file already has
+                        a, s = old[d]                    # (8 Dec 2026: one unread day dropped 12-30 Nov from the record)
+                        n_kept += 1
+                    elif a is None:                      # keep the record contiguous: stop at the first day missed
                         log(f"  {year}: preliminary days from {d} left for the next run")
                         break
-                    arrs[d] = a; src[d] = "prelim sat p05→p25"
+                    else:
+                        s = "prelim sat p05→p25"
+                    arrs[d] = a; src[d] = s
+            if n_kept:
+                log(f"  {year}: {n_kept} preliminary day(s) not read again; kept from {dest.name}")
     days = sorted(d for d in src)
     if not days:
         log(f"  {year}: no data")
