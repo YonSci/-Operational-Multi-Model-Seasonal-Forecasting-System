@@ -311,31 +311,39 @@ class Blender:
         blend, source, gap = self.start(run)
         ens_seg = self.season_days(ens_days)
         ext_seg = [d for d in self.season_days(ext_days) if d > ens_seg[-1]]
+        # From mid-December ENS's 15 days reach 31 Dec, the season's last day: no extended-range day is left to join
+        last = ext_seg[-1] if ext_seg else ens_seg[-1]
         print(f"[blend] {self.year}: observed to {self.obs_end}; gap {len(gap)} d; ENS {ens_seg[0]}–{ens_seg[-1]} "
-              f"({Path(ens_path).stem}); extended range {ext_seg[0]}–{ext_seg[-1]} (run {ext_init}); SEAS5 after")
-        if ec is None or not self.refc_dates(ext_init):                       # provisional days ahead: the SEAS5
-            self.need(ext_seg[-1])                                            # hindcasts once, to the last of them
+              f"({Path(ens_path).stem}); " + (f"extended range {ext_seg[0]}–{ext_seg[-1]} (run {ext_init}); SEAS5 after"
+                                               if ext_seg else "ENS reaches the season's end; no extended range"))
+        if ec is None or (ext_seg and not self.refc_dates(ext_init)):         # provisional days ahead: the SEAS5
+            self.need(last)                                                   # hindcasts once, to the last of them
         for d in ens_seg:                                                     # e, ec (50, 15, lat, lon)
             k = ens_days.index(d)
             blend[:, self.day(d)] = self.correct_ens(e[:N_MEMBERS, k], None if ec is None else ec[:N_MEMBERS, k], run, d)
             source[self.day(d)] = f"ENS {Path(ens_path).stem.split('_')[2]}"
         ens_bc = self.ens_bc_text(run)
-        x = self.regrid(ext).values.astype(np.float32)[1:]                   # perturbed members 1..100
-        xc = np.stack([self.correct_ext(x[:, ext_days.index(d)], ext_init, d) for d in ext_seg], axis=1)
-        pair = self.join_ranked(blend, xc, ext_seg)
-        source[[self.day(d) for d in ext_seg]] = f"extended range run {ext_init}"
-        ext_bc = ("reforecast" if not self.bc_used["provisional"] else
-                  "provisional" if not self.bc_used["reforecast"] else "reforecast, provisional for some days")
+        if ext_seg:
+            x = self.regrid(ext).values.astype(np.float32)[1:]               # perturbed members 1..100
+            xc = np.stack([self.correct_ext(x[:, ext_days.index(d)], ext_init, d) for d in ext_seg], axis=1)
+            pair = self.join_ranked(blend, xc, ext_seg)
+            source[[self.day(d) for d in ext_seg]] = f"extended range run {ext_init}"
+            ext_bc = ("reforecast" if not self.bc_used["provisional"] else
+                      "provisional" if not self.bc_used["reforecast"] else "reforecast, provisional for some days")
+        else:
+            pair, ext_bc = None, "not needed (ENS reaches 31 Dec)"
         ens_run = dt.datetime.strptime(Path(ens_path).stem.split("_")[2], "%Y%m%d%H")
         info = {"year": self.year, "obs_end": str(self.obs_end), "ens_run": Path(ens_path).stem.split("_")[2],
-                "ext_run": str(ext_init), "gap": [str(gap[0]), str(gap[-1])] if gap else None,
-                "ens_days": [str(ens_seg[0]), str(ens_seg[-1])], "ext_days": [str(ext_seg[0]), str(ext_seg[-1])],
-                "seasonal_from": str(ext_seg[-1] + dt.timedelta(days=1)), "ext_members": (pair + 1).tolist(),
+                "ext_run": str(ext_init) if ext_seg else None, "gap": [str(gap[0]), str(gap[-1])] if gap else None,
+                "ens_days": [str(ens_seg[0]), str(ens_seg[-1])],
+                "ext_days": [str(ext_seg[0]), str(ext_seg[-1])] if ext_seg else None,
+                "seasonal_from": str(last + dt.timedelta(days=1)),
+                "ext_members": (pair + 1).tolist() if ext_seg else None,
                 "bias_correction": f"ENS: {ens_bc}; "
                                    f"extended range: {ext_bc} ({len(self.refc)} reforecast model-version dates on disk)",
                 "ext_days_bc": dict(self.bc_used), "ens_days_bc": dict(self.ens_bc_used)}
         weather = {"ens_run": f"{ens_run:%Y-%m-%d} {ens_run:%H} UTC", "ens_days": "/".join(info["ens_days"]),
-                   "ext_run": f"{ext_init} 00 UTC", "ext_days": "/".join(info["ext_days"]),
+                   "ext_run": f"{ext_init} 00 UTC" if ext_seg else "", "ext_days": "/".join(info["ext_days"] or []),
                    "seasonal_from": info["seasonal_from"], "bias_correction": f"ENS {ens_bc.split(' (')[0]}; extended range {ext_bc}",
                    "experimental": "yes"}
         segs = [("gap", gap), ("ens", ens_seg), ("ext", ext_seg)]

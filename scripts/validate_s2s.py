@@ -552,7 +552,7 @@ def part_realtime(base, n_boot, sources=None):
         try:
             if source == "s2s-ecmwf":
                 P, info = b.ecmwf(str(p))[:2]
-                fc_end = info["ext_days"][1]
+                fc_end = (info["ext_days"] or info["ens_days"])[1]        # ENS alone once it reaches 31 Dec
             elif source == "s2s-gefs":
                 P, info = b.gefs(str(p))[:2]
                 fc_end = info["fc_days"][1]
