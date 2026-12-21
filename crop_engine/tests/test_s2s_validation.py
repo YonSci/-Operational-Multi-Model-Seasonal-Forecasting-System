@@ -372,6 +372,35 @@ def test_ens_days_fall_back_to_the_provisional_mapping_without_reforecasts_near_
     assert "corrected provisionally" in capsys.readouterr().out
 
 
+def test_an_ens_run_that_reaches_the_seasons_end_needs_no_extended_range(tmp_path):
+    """From mid-December ENS's 15 days reach 31 Dec: the run is ENS alone, nothing of the extended range is joined
+    (it raised IndexError on the empty extended-range segment from the 17 Dec 2026 run on)."""
+    import datetime as dt
+    run = dt.date(2026, 12, 17)                                           # ENS 17-31 Dec
+    b, ens_path, ext_path, calls, at_point, _ = _blender(tmp_path, run, dt.date(2026, 11, 1))
+    # a reforecast date on the run date, its 46 leads into January: CHIRPS to the end of February, twice it
+    days = [dt.date(y, 9, 1) + dt.timedelta(days=k) for y in range(2006, 2026) for k in range(181)]
+    b.c_idx = {d: i for i, d in enumerate(days)}
+    b.c_val = np.repeat(np.random.default_rng(1).uniform(1, 20, len(days)).astype(np.float32)[:, None, None], 2, 1).repeat(2, 2)
+    hy = np.arange(2006, 2026)
+    v = np.stack([[2 * b.c_val[b.c_idx[dt.date(int(y), 12, 17) + dt.timedelta(days=L)]] for L in range(46)] for y in hy])
+    b.refc = {run: (hy, np.repeat(v[:, None], 3, 1))}
+    P, info, weather, segs = b.ecmwf(str(ens_path), str(ext_path))
+    assert info["ens_days"] == ["2026-12-17", "2026-12-31"] and info["seasonal_from"] == "2027-01-01"
+    assert info["ext_run"] is None and info["ext_days"] is None and info["ext_members"] is None
+    assert weather["ext_run"] == "" and weather["ext_days"] == ""
+    assert [s["kind"] for s in segs] == ["obs", "ens"]
+    np.testing.assert_allclose(P[:, b.day(run):], at_point / 2, rtol=0.05)   # ENS, reforecast-mapped, to 31 Dec
+    assert not calls and info["ens_days_bc"] == {"reforecast": 15, "provisional": 0}
+    assert sk.bc_variant("s2s-ecmwf", info["bias_correction"]) is None    # the reforecast verdict still applies
+    # the crop engine takes no extended-range temperature from such a run (SEAS5 stands)
+    from crop_engine.data.weather import Inputs
+    w = object.__new__(Inputs)
+    w.sites = []
+    t, note = w.s2s_temperature("s2s-ecmwf", info)
+    assert t is None and "season's end" in note
+
+
 def test_to_points_takes_the_value_at_the_coarse_points():
     import xarray as xr
     import blend_subseasonal as bs

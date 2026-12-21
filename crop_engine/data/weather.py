@@ -263,6 +263,8 @@ class Inputs:
         its radiation, humidity and wind when their files and training runs are on disk (data/s2s_met.py)."""
         ids = [s.id for s in self.sites]
         try:
+            if source == "s2s-ecmwf" and not info.get("ext_run"):     # ENS reached 31 Dec: no extended range used
+                return None, "its own temperature not used (no extended-range days: ENS reaches the season's end)"
             if source == "s2s-ecmwf":       # the extended-range run the rain used; its members by archive position
                 key, run = "ecmwf", info["ext_run"]
                 pos, last = np.asarray(info["ext_members"], int), info["ext_days"][1]
