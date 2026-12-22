@@ -121,9 +121,11 @@ def save_run(source, ds, init, sites, out_dir=None):
     for k, u in (("rad", "MJ m-2 day-1"), ("vap", "hPa"), ("wind2", "m/s")):
         ds_out[k].attrs["units"] = u
     out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp.nc")
     ds_out.assign_attrs(source=f"{s2t.LABEL[source]} via dynamical.org", init=f"{pd.Timestamp(init):%Y%m%d}00",
                         note="daily solar radiation, vapour pressure, 2 m wind by UTC valid day (crop_engine/data/"
-                             "s2s_met.py), nearest cell to each crop site; uncorrected").to_netcdf(out)
+                             "s2s_met.py), nearest cell to each crop site; uncorrected").to_netcdf(tmp)
+    tmp.replace(out)                        # never a half-written run "on disk" if the download is stopped
     return out
 
 

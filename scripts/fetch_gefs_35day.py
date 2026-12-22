@@ -37,8 +37,10 @@ BOX = dict(s=-5.5, n=6.0, w=33.25, e=42.25)        # the Kenya 0.25° target gri
 
 
 def open_archive():
+    import socket
     import icechunk
     import pystac
+    socket.setdefaulttimeout(120)          # the catalog's reads (urllib); update_forecast limits the whole download
     col = pystac.Catalog.from_file("https://stac.dynamical.org/catalog.json").get_child(COLLECTION)
     repo = icechunk.Repository.open(icechunk.http_storage(col.assets["icechunk-https"].href))
     return xr.open_zarr(repo.readonly_session("main").store, chunks=None)
@@ -76,10 +78,12 @@ def fetch(ds, init):
                               "lat": pr.latitude.values, "lon": pr.longitude.values}, name="precip",
                       attrs={"units": "mm/day", "long_name": "daily precipitation (UTC day)"})
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp.nc")
     da.to_dataset().assign_attrs(
         source="NOAA GEFS 35-day ensemble via dynamical.org (CC-BY-4.0)", init=f"{init:%Y%m%d}00",
         grid="0.25 deg (days 11-35 0.5 deg native)", bias_correction="none").to_netcdf(
-        out, encoding={"precip": {"zlib": True, "complevel": 4}})
+        tmp, encoding={"precip": {"zlib": True, "complevel": 4}})
+    tmp.replace(out)                        # never a half-written run "on disk" if the download is stopped
     print(f"  {out.name}: {daily.shape[0]} members, {times[0]:%Y-%m-%d} – {times[-1]:%Y-%m-%d} ({n_ok} days)")
     return out
 

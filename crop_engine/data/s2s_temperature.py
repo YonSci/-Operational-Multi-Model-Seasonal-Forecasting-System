@@ -112,9 +112,11 @@ def save_run(source, ds, init, sites, out_dir=None):
                                 "site": [s.id for s in sites]})
     ds_out["tmax"].attrs["units"] = ds_out["tmin"].attrs["units"] = "degC"
     out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp.nc")
     ds_out.assign_attrs(source=f"{LABEL[source]} via dynamical.org", init=f"{pd.Timestamp(init):%Y%m%d}00",
                         note="daily max/min of the steps by UTC valid day, nearest cell to each crop site; uncorrected"
-                        ).to_netcdf(out)
+                        ).to_netcdf(tmp)
+    tmp.replace(out)                        # never a half-written run "on disk" if the download is stopped
     return out
 
 
