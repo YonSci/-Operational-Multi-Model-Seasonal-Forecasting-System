@@ -1,6 +1,6 @@
 {
- "made": "2026-12-22T22:33+03:00",
- "through": "2026-12-22",
+ "made": "2026-12-24T16:03+03:00",
+ "through": "2026-12-24",
  "collection": "COPERNICUS/S2_SR_HARMONIZED",
  "clouds": "Cloud Score+ cs_cdf >= 0.6",
  "clear_min": 0.6,
@@ -35,9 +35,9 @@
    ],
    "hash": "e7b1abaa7acd",
    "file": "el_karama_sahiwals_farm.csv",
-   "views": 399,
+   "views": 400,
    "first": "2019-01-09",
-   "last": "2026-12-20",
+   "last": "2026-12-23",
    "complete": true
   },
   {
@@ -56,9 +56,9 @@
    ],
    "hash": "c0f8e743a967",
    "file": "genco_ltd_maralal_samburu_farm.csv",
-   "views": 397,
+   "views": 398,
    "first": "2019-01-09",
-   "last": "2026-12-20",
+   "last": "2026-12-23",
    "complete": true
   },
   {
@@ -98,9 +98,9 @@
    ],
    "hash": "5e41195b91cd",
    "file": "kalro_kiboko_makueni_farm.csv",
-   "views": 253,
+   "views": 254,
    "first": "2019-01-29",
-   "last": "2026-12-13",
+   "last": "2026-12-23",
    "complete": true
   },
   {

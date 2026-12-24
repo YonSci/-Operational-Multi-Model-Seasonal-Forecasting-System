@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-22T22:22+03:00",
+ "updated": "2026-12-24T15:43+03:00",
  "runs": [
   {
    "source": "mr-ecmwf_ens_median",
@@ -2356,6 +2356,86 @@
    }
   },
   {
+   "source": "mr-ecmwf_ens_median",
+   "kind": "medium",
+   "run": "2026-12-23",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-22"
+    },
+    {
+     "kind": "fc",
+     "label": "ECMWF ENS (25 members), run 2026-12-23",
+     "start": "2026-12-23",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "reforecast (ECMWF extended-range reforecasts by lead, ENS at their 1.5\u00b0 grid points; 1 model-version dates within 7 days)",
+   "created": "2026-12-24T14:41+03:00",
+   "model_label": "ECMWF ENS",
+   "members": "ensemble",
+   "file": "mr-ecmwf_ens_median_20261223.npz",
+   "verification": {
+    "status": "verified (proxy)",
+    "skill_weeks": [
+     1,
+     2
+    ],
+    "label": "Rain skill shown in past seasons for weeks 1-2 (ECMWF extended-range reforecasts 2006-2025 with the reforecast bias correction, standing in for ENS: the same model, ENS itself not hindcast; Short Rains area).",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "mr-ecmwf_ens_median",
+   "kind": "medium",
+   "run": "2026-12-24",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-23"
+    },
+    {
+     "kind": "fc",
+     "label": "ECMWF ENS (25 members), run 2026-12-24",
+     "start": "2026-12-24",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "reforecast (ECMWF extended-range reforecasts by lead, ENS at their 1.5\u00b0 grid points; 1 model-version dates within 7 days)",
+   "created": "2026-12-24T14:43+03:00",
+   "model_label": "ECMWF ENS",
+   "members": "ensemble",
+   "file": "mr-ecmwf_ens_median_20261224.npz",
+   "verification": {
+    "status": "verified (proxy)",
+    "skill_weeks": [
+     1,
+     2
+    ],
+    "label": "Rain skill shown in past seasons for weeks 1-2 (ECMWF extended-range reforecasts 2006-2025 with the reforecast bias correction, standing in for ENS: the same model, ENS itself not hindcast; Short Rains area).",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
    "source": "mr-ecmwf_ifs025",
    "kind": "medium",
    "run": "2026-10-25",
@@ -4686,6 +4766,80 @@
    }
   },
   {
+   "source": "mr-ecmwf_ifs025",
+   "kind": "medium",
+   "run": "2026-12-23",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-22"
+    },
+    {
+     "kind": "fc",
+     "label": "ECMWF IFS (HRES), run 2026-12-23",
+     "start": "2026-12-23",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:41+03:00",
+   "model_label": "ECMWF IFS (HRES)",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-ecmwf_ifs025_20261223.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "mr-ecmwf_ifs025",
+   "kind": "medium",
+   "run": "2026-12-24",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-23"
+    },
+    {
+     "kind": "fc",
+     "label": "ECMWF IFS (HRES), run 2026-12-24",
+     "start": "2026-12-24",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:43+03:00",
+   "model_label": "ECMWF IFS (HRES)",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-ecmwf_ifs025_20261224.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
    "source": "mr-gem_global",
    "kind": "medium",
    "run": "2026-10-25",
@@ -6964,6 +7118,80 @@
    "model_label": "GDPS",
    "members": "deterministic, repeated in every member",
    "file": "mr-gem_global_20261222.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "mr-gem_global",
+   "kind": "medium",
+   "run": "2026-12-23",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-22"
+    },
+    {
+     "kind": "fc",
+     "label": "GDPS, run 2026-12-23",
+     "start": "2026-12-23",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:42+03:00",
+   "model_label": "GDPS",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-gem_global_20261223.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "mr-gem_global",
+   "kind": "medium",
+   "run": "2026-12-24",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-23"
+    },
+    {
+     "kind": "fc",
+     "label": "GDPS, run 2026-12-24",
+     "start": "2026-12-24",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:44+03:00",
+   "model_label": "GDPS",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-gem_global_20261224.npz",
    "verification": {
     "status": "experimental",
     "skill_weeks": [],
@@ -9296,6 +9524,80 @@
    }
   },
   {
+   "source": "mr-gfs_global",
+   "kind": "medium",
+   "run": "2026-12-23",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-22"
+    },
+    {
+     "kind": "fc",
+     "label": "GFS, run 2026-12-23",
+     "start": "2026-12-23",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:41+03:00",
+   "model_label": "GFS",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-gfs_global_20261223.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "mr-gfs_global",
+   "kind": "medium",
+   "run": "2026-12-24",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-23"
+    },
+    {
+     "kind": "fc",
+     "label": "GFS, run 2026-12-24",
+     "start": "2026-12-24",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:43+03:00",
+   "model_label": "GFS",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-gfs_global_20261224.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
    "source": "mr-icon_global",
    "kind": "medium",
    "run": "2026-10-25",
@@ -11545,6 +11847,92 @@
    }
   },
   {
+   "source": "mr-icon_global",
+   "kind": "medium",
+   "run": "2026-12-23",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-22"
+    },
+    {
+     "kind": "fc",
+     "label": "ICON, run 2026-12-23",
+     "start": "2026-12-23",
+     "end": "2026-12-29"
+    },
+    {
+     "kind": "seas",
+     "label": "ECMWF SEAS5 seasonal forecast",
+     "start": "2026-12-30",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:42+03:00",
+   "model_label": "ICON",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-icon_global_20261223.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "mr-icon_global",
+   "kind": "medium",
+   "run": "2026-12-24",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-23"
+    },
+    {
+     "kind": "fc",
+     "label": "ICON, run 2026-12-24",
+     "start": "2026-12-24",
+     "end": "2026-12-30"
+    },
+    {
+     "kind": "seas",
+     "label": "ECMWF SEAS5 seasonal forecast",
+     "start": "2026-12-31",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:44+03:00",
+   "model_label": "ICON",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-icon_global_20261224.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
    "source": "mr-ukmo_global_deterministic_10km",
    "kind": "medium",
    "run": "2026-10-25",
@@ -13786,6 +14174,92 @@
    "model_label": "UKMO Global",
    "members": "deterministic, repeated in every member",
    "file": "mr-ukmo_global_deterministic_10km_20261222.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "mr-ukmo_global_deterministic_10km",
+   "kind": "medium",
+   "run": "2026-12-23",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-22"
+    },
+    {
+     "kind": "fc",
+     "label": "UKMO Global, run 2026-12-23",
+     "start": "2026-12-23",
+     "end": "2026-12-29"
+    },
+    {
+     "kind": "seas",
+     "label": "ECMWF SEAS5 seasonal forecast",
+     "start": "2026-12-30",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:42+03:00",
+   "model_label": "UKMO Global",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-ukmo_global_deterministic_10km_20261223.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "Deterministic model with no reforecasts: checked against this season's rain only (one season); experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "mr-ukmo_global_deterministic_10km",
+   "kind": "medium",
+   "run": "2026-12-24",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-23"
+    },
+    {
+     "kind": "fc",
+     "label": "UKMO Global, run 2026-12-24",
+     "start": "2026-12-24",
+     "end": "2026-12-30"
+    },
+    {
+     "kind": "seas",
+     "label": "ECMWF SEAS5 seasonal forecast",
+     "start": "2026-12-31",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:44+03:00",
+   "model_label": "UKMO Global",
+   "members": "deterministic, repeated in every member",
+   "file": "mr-ukmo_global_deterministic_10km_20261224.npz",
    "verification": {
     "status": "experimental",
     "skill_weeks": [],
@@ -16431,6 +16905,88 @@
    }
   },
   {
+   "source": "s2s-ecmwf",
+   "kind": "s2s",
+   "run": "2026-12-23",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-22"
+    },
+    {
+     "kind": "ens",
+     "label": "ECMWF ENS, run 2026-12-23",
+     "start": "2026-12-23",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "ENS: reforecast (ECMWF extended-range reforecasts by lead, ENS at their 1.5\u00b0 grid points; 1 model-version dates within 7 days); extended range: not needed (ENS reaches 31 Dec) (11 reforecast model-version dates on disk)",
+   "created": "2026-12-24T14:39+03:00",
+   "model_label": "ECMWF ENS + extended range",
+   "members": "ensemble",
+   "file": "s2s-ecmwf_20261223.npz",
+   "verification": {
+    "status": "partly verified (proxy)",
+    "skill_weeks": [
+     1,
+     2,
+     3
+    ],
+    "label": "Rain skill shown in past seasons for weeks 1-3 (ECMWF reforecasts 2006-2025, Short Rains area; ENS weeks 1-2 judged on the extended-range reforecasts); not for weeks 4-6: experimental there.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "s2s-ecmwf",
+   "kind": "s2s",
+   "run": "2026-12-24",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-23"
+    },
+    {
+     "kind": "ens",
+     "label": "ECMWF ENS, run 2026-12-24",
+     "start": "2026-12-24",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "ENS: reforecast (ECMWF extended-range reforecasts by lead, ENS at their 1.5\u00b0 grid points; 1 model-version dates within 7 days); extended range: not needed (ENS reaches 31 Dec) (11 reforecast model-version dates on disk)",
+   "created": "2026-12-24T14:39+03:00",
+   "model_label": "ECMWF ENS + extended range",
+   "members": "ensemble",
+   "file": "s2s-ecmwf_20261224.npz",
+   "verification": {
+    "status": "partly verified (proxy)",
+    "skill_weeks": [
+     1,
+     2,
+     3
+    ],
+    "label": "Rain skill shown in past seasons for weeks 1-3 (ECMWF reforecasts 2006-2025, Short Rains area; ENS weeks 1-2 judged on the extended-range reforecasts); not for weeks 4-6: experimental there.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
    "source": "s2s-gefs",
    "kind": "s2s",
    "run": "2026-10-31",
@@ -18461,6 +19017,80 @@
    "model_label": "NOAA GEFS 35-day",
    "members": "ensemble",
    "file": "s2s-gefs_20261221.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "No rain skill shown in GEFSv12 reforecasts 2000-2019 (20 starts near 1 Nov, 5 members) with its provisional bias correction: experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "s2s-gefs",
+   "kind": "s2s",
+   "run": "2026-12-22",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-21"
+    },
+    {
+     "kind": "fc",
+     "label": "NOAA GEFS 35-day, run 2026-12-22",
+     "start": "2026-12-22",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:40+03:00",
+   "model_label": "NOAA GEFS 35-day",
+   "members": "ensemble",
+   "file": "s2s-gefs_20261222.npz",
+   "verification": {
+    "status": "experimental",
+    "skill_weeks": [],
+    "label": "No rain skill shown in GEFSv12 reforecasts 2000-2019 (20 starts near 1 Nov, 5 members) with its provisional bias correction: experimental.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "s2s-gefs",
+   "kind": "s2s",
+   "run": "2026-12-23",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-22"
+    },
+    {
+     "kind": "fc",
+     "label": "NOAA GEFS 35-day, run 2026-12-23",
+     "start": "2026-12-23",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "provisional (SEAS5 October-start quantile mapping for the same valid day)",
+   "created": "2026-12-24T14:40+03:00",
+   "model_label": "NOAA GEFS 35-day",
+   "members": "ensemble",
+   "file": "s2s-gefs_20261223.npz",
    "verification": {
     "status": "experimental",
     "skill_weeks": [],
