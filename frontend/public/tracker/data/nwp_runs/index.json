@@ -1759,7 +1759,7 @@
    "file": "nwp_20261225.csv",
    "models": {
     "ecmwf_ens_median": {
-     "start": "2026-12-24",
+     "start": "2026-12-25",
      "days": 15
     },
     "ecmwf_ifs025": {
@@ -1776,7 +1776,7 @@
     },
     "icon_global": {
      "start": "2026-12-25",
-     "days": 7
+     "days": 8
     },
     "ukmo_global_deterministic_10km": {
      "start": "2026-12-25",

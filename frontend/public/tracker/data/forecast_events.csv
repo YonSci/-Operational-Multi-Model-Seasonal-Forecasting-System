@@ -1,10 +1,10 @@
 model,model_label,source,site,short_name,horizon_days,total_5d_mm,total_7d_mm,total_10d_mm,total_all_mm,first_planting_rain,planting_rain_within_7d
-ecmwf_ens_median,ECMWF ENS median,direct,El Karama Sahiwals Farm,El Karama,14,8.3,10.0,19.3,24.8,,0
-ecmwf_ens_median,ECMWF ENS median,direct,Genco LTD Maralal Samburu Farm,Maralal,14,3.5,4.4,13.1,17.5,,0
-ecmwf_ens_median,ECMWF ENS median,direct,Genco LTD Tana River Farm,Tana River,14,21.4,23.5,33.3,41.0,,0
-ecmwf_ens_median,ECMWF ENS median,direct,"KALRO Kiboko, Makueni Farm",KALRO Kiboko,14,26.5,28.4,48.0,60.8,2026-12-25,1
-ecmwf_ens_median,ECMWF ENS median,direct,Kapiti Research Station Farm,Kapiti,14,13.2,14.4,25.7,33.4,,0
-ecmwf_ens_median,ECMWF ENS median,direct,"LiveMo LTD, Memerush, Kajiado",LiveMo Kajiado,14,17.8,18.9,30.1,38.4,,0
+ecmwf_ens_median,ECMWF ENS median,direct,El Karama Sahiwals Farm,El Karama,15,10.7,13.7,23.1,32.4,,0
+ecmwf_ens_median,ECMWF ENS median,direct,Genco LTD Maralal Samburu Farm,Maralal,15,5.0,8.2,16.2,25.1,,0
+ecmwf_ens_median,ECMWF ENS median,direct,Genco LTD Tana River Farm,Tana River,15,17.3,19.1,26.7,39.6,,0
+ecmwf_ens_median,ECMWF ENS median,direct,"KALRO Kiboko, Makueni Farm",KALRO Kiboko,15,25.3,28.6,46.1,68.3,2026-12-25,1
+ecmwf_ens_median,ECMWF ENS median,direct,Kapiti Research Station Farm,Kapiti,15,14.5,16.3,25.5,38.3,,0
+ecmwf_ens_median,ECMWF ENS median,direct,"LiveMo LTD, Memerush, Kajiado",LiveMo Kajiado,15,16.1,18.0,27.2,41.9,,0
 ecmwf_ifs025,ECMWF IFS,direct,El Karama Sahiwals Farm,El Karama,15,5.6,12.7,18.3,32.4,,0
 ecmwf_ifs025,ECMWF IFS,direct,Genco LTD Maralal Samburu Farm,Maralal,15,5.2,8.1,15.4,43.7,2027-01-05,0
 ecmwf_ifs025,ECMWF IFS,direct,Genco LTD Tana River Farm,Tana River,15,17.2,18.2,24.6,47.6,,0
@@ -23,15 +23,15 @@ gfs_global,GFS (NOAA),direct,Genco LTD Tana River Farm,Tana River,16,18.5,18.5,1
 gfs_global,GFS (NOAA),direct,"KALRO Kiboko, Makueni Farm",KALRO Kiboko,16,17.8,17.9,20.0,24.3,,0
 gfs_global,GFS (NOAA),direct,Kapiti Research Station Farm,Kapiti,16,8.0,8.0,10.2,11.5,,0
 gfs_global,GFS (NOAA),direct,"LiveMo LTD, Memerush, Kajiado",LiveMo Kajiado,16,11.3,11.3,12.4,13.9,,0
-icon_global,ICON (DWD),Open-Meteo,El Karama Sahiwals Farm,El Karama,7,1.7,1.7,1.7,1.7,,0
-icon_global,ICON (DWD),Open-Meteo,Genco LTD Maralal Samburu Farm,Maralal,7,0.4,0.4,0.4,0.4,,0
-icon_global,ICON (DWD),Open-Meteo,Genco LTD Tana River Farm,Tana River,7,15.6,15.6,15.6,15.6,,0
-icon_global,ICON (DWD),Open-Meteo,"KALRO Kiboko, Makueni Farm",KALRO Kiboko,7,13.0,13.0,13.0,13.0,,0
-icon_global,ICON (DWD),Open-Meteo,Kapiti Research Station Farm,Kapiti,7,1.9,1.9,1.9,1.9,,0
-icon_global,ICON (DWD),Open-Meteo,"LiveMo LTD, Memerush, Kajiado",LiveMo Kajiado,7,11.2,11.2,11.2,11.2,,0
-ukmo_global_deterministic_10km,UKMO (Met Office),direct,El Karama Sahiwals Farm,El Karama,7,1.6,2.3,2.3,2.3,,0
-ukmo_global_deterministic_10km,UKMO (Met Office),direct,Genco LTD Maralal Samburu Farm,Maralal,7,1.2,2.1,2.1,2.1,,0
-ukmo_global_deterministic_10km,UKMO (Met Office),direct,Genco LTD Tana River Farm,Tana River,7,14.3,15.4,15.4,15.4,,0
-ukmo_global_deterministic_10km,UKMO (Met Office),direct,"KALRO Kiboko, Makueni Farm",KALRO Kiboko,7,18.2,18.9,18.9,18.9,,0
-ukmo_global_deterministic_10km,UKMO (Met Office),direct,Kapiti Research Station Farm,Kapiti,7,10.2,11.6,11.6,11.6,,0
-ukmo_global_deterministic_10km,UKMO (Met Office),direct,"LiveMo LTD, Memerush, Kajiado",LiveMo Kajiado,7,9.2,9.5,9.5,9.5,,0
+icon_global,ICON (DWD),Open-Meteo,El Karama Sahiwals Farm,El Karama,8,2.1,2.1,2.7,2.7,,0
+icon_global,ICON (DWD),Open-Meteo,Genco LTD Maralal Samburu Farm,Maralal,8,0.2,0.2,0.2,0.2,,0
+icon_global,ICON (DWD),Open-Meteo,Genco LTD Tana River Farm,Tana River,8,12.5,12.5,12.5,12.5,,0
+icon_global,ICON (DWD),Open-Meteo,"KALRO Kiboko, Makueni Farm",KALRO Kiboko,8,17.6,17.6,17.6,17.6,,0
+icon_global,ICON (DWD),Open-Meteo,Kapiti Research Station Farm,Kapiti,8,3.2,3.2,3.2,3.2,,0
+icon_global,ICON (DWD),Open-Meteo,"LiveMo LTD, Memerush, Kajiado",LiveMo Kajiado,8,13.6,13.6,13.6,13.6,,0
+ukmo_global_deterministic_10km,UKMO (Met Office),Open-Meteo,El Karama Sahiwals Farm,El Karama,7,1.1,1.4,1.4,1.4,,0
+ukmo_global_deterministic_10km,UKMO (Met Office),Open-Meteo,Genco LTD Maralal Samburu Farm,Maralal,7,0.1,0.1,0.1,0.1,,0
+ukmo_global_deterministic_10km,UKMO (Met Office),Open-Meteo,Genco LTD Tana River Farm,Tana River,7,13.3,13.3,13.3,13.3,,0
+ukmo_global_deterministic_10km,UKMO (Met Office),Open-Meteo,"KALRO Kiboko, Makueni Farm",KALRO Kiboko,7,27.9,28.2,28.2,28.2,2026-12-25,1
+ukmo_global_deterministic_10km,UKMO (Met Office),Open-Meteo,Kapiti Research Station Farm,Kapiti,7,28.0,28.6,28.6,28.6,2026-12-25,1
+ukmo_global_deterministic_10km,UKMO (Met Office),Open-Meteo,"LiveMo LTD, Memerush, Kajiado",LiveMo Kajiado,7,24.6,25.8,25.8,25.8,2026-12-25,1

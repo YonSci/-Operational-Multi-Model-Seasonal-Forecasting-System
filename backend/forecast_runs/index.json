@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-25T10:46+03:00",
+ "updated": "2026-12-25T22:39+03:00",
  "runs": [
   {
    "source": "mr-ecmwf_ens_median",
@@ -17205,6 +17205,45 @@
      3
     ],
     "label": "Rain skill shown in past seasons for weeks 1-3 (ECMWF reforecasts 2006-2025, Short Rains area; ENS weeks 1-2 judged on the extended-range reforecasts); not for weeks 4-6: experimental there.",
+    "doc": "S2S_VALIDATION.md"
+   }
+  },
+  {
+   "source": "s2s-ecmwf",
+   "kind": "s2s",
+   "run": "2026-12-25",
+   "obs_end": "2026-12-15",
+   "segments": [
+    {
+     "kind": "obs",
+     "label": "Observed rainfall (CHIRPS)",
+     "start": "2026-09-01",
+     "end": "2026-12-15"
+    },
+    {
+     "kind": "gap",
+     "label": "Weather forecast for the day (ECMWF extended range, day 1)",
+     "start": "2026-12-16",
+     "end": "2026-12-24"
+    },
+    {
+     "kind": "ens",
+     "label": "ECMWF ENS, run 2026-12-25",
+     "start": "2026-12-25",
+     "end": "2026-12-31"
+    }
+   ],
+   "bias_correction": "ENS: provisional (SEAS5 October-start quantile mapping for the same valid day; no reforecasts near the run date); extended range: not needed (ENS reaches 31 Dec) (11 reforecast model-version dates on disk)",
+   "created": "2026-12-25T22:38+03:00",
+   "model_label": "ECMWF ENS + extended range",
+   "members": "ensemble",
+   "file": "s2s-ecmwf_20261225.npz",
+   "verification": {
+    "status": "partly verified",
+    "skill_weeks": [
+     3
+    ],
+    "label": "Rain skill shown in past seasons for week 3 (ECMWF reforecasts 2006-2025, Short Rains area); not for weeks 1-2 (ECMWF ENS with its provisional bias correction); not for weeks 4-6: experimental there.",
     "doc": "S2S_VALIDATION.md"
    }
   },
