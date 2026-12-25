@@ -297,6 +297,20 @@ def refresh_fixed_runs(env):
     return done
 
 
+DYNAMICAL_MINUTES = 30     # min: each dynamical.org download (ECMWF extended range, GEFS 35-day); usually 1-8 min
+
+
+def fetch_limited(name, cmd, env, minutes=DYNAMICAL_MINUTES):
+    """A download that may hang (21 Dec 2026: the extended-range archive's first request answered after almost
+    two hours, and the whole update waited): stopped after `minutes`; the runs already on disk are used."""
+    rc = run_limited(cmd, minutes, env)
+    if rc is None:
+        log(f"{name}: download took over {minutes} min; stopped, using the runs already on disk")
+    elif rc:
+        log(f"{name}: download failed, using the runs already on disk")
+    return rc
+
+
 def update_forecast_runs(env):
     """Forecast runs joining weather forecasts to the seasonal forecast, one per model and run date, with every
     onset / cessation method (forecast_runs.py → backend/forecast_runs/): ECMWF ENS + extended range and NOAA GEFS
@@ -304,8 +318,7 @@ def update_forecast_runs(env):
     built, and the runs of days the update missed (PC off, a source down) are filled in afterwards: ENS from
     ECMWF's AWS mirror, the medium-range models from Open-Meteo's archive of past runs, GEFS from dynamical.org."""
     scripts = BASE_DIR / "scripts"
-    if subprocess.run([PY, str(scripts / "fetch_ecmwf_extended.py")], env=env).returncode:
-        log("extended range: download failed, using the runs already on disk")
+    fetch_limited("extended range", [PY, str(scripts / "fetch_ecmwf_extended.py")], env)
     for back in range(1, GAP_DAYS + 1):
         d = dt.date.today() - dt.timedelta(days=back)
         if d < FIRST_RUN:
@@ -319,8 +332,7 @@ def update_forecast_runs(env):
         if missing:
             log(f"medium-range {d}: missed {', '.join(missing)}; filling from the archive of past runs")
             subprocess.run([PY, str(scripts / "fetch_nwp_direct.py"), "--archive", "--date", f"{d:%Y%m%d}", "--models", *missing], env=env)
-    if subprocess.run([PY, str(scripts / "fetch_gefs_35day.py"), "--days-back", str(GAP_DAYS)], env=env).returncode:
-        log("GEFS 35-day: download failed, using the runs already on disk")
+    fetch_limited("GEFS 35-day", [PY, str(scripts / "fetch_gefs_35day.py"), "--days-back", str(GAP_DAYS)], env)
     subprocess.run([PY, str(scripts / "forecast_runs.py")], check=True, env=env)
 
 

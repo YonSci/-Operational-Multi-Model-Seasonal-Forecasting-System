@@ -102,3 +102,67 @@ def test_fetch_live_reports_a_network_outage(monkeypatch):
     states = iter([False, True, False, False, False, False])          # down after the forecast runs only
     monkeypatch.setattr(uf, "net_down", lambda hosts=None: next(states))
     assert uf.fetch_live({}, True, ["arc2"], True, "2026-11-30")
+
+
+# -- the dynamical.org downloads (ECMWF extended range, GEFS 35-day) have a time limit (21 Dec 2026) ----------------
+def test_a_download_that_hangs_is_stopped_and_the_runs_on_disk_used(monkeypatch, capsys):
+    monkeypatch.setattr(uf, "run_limited", lambda cmd, minutes, env, **k: None)
+    assert uf.fetch_limited("extended range", ["x"], {}) is None
+    assert "extended range: download took over 30 min; stopped, using the runs already on disk" in capsys.readouterr().out
+    monkeypatch.setattr(uf, "run_limited", lambda cmd, minutes, env, **k: 1)
+    assert uf.fetch_limited("GEFS 35-day", ["x"], {}) == 1
+    assert "GEFS 35-day: download failed, using the runs already on disk" in capsys.readouterr().out
+    monkeypatch.setattr(uf, "run_limited", lambda cmd, minutes, env, **k: 0)
+    assert uf.fetch_limited("GEFS 35-day", ["x"], {}) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_both_dynamical_downloads_run_under_the_time_limit(monkeypatch):
+    limited, plain = [], []
+    monkeypatch.setattr(uf, "run_limited", lambda cmd, minutes, env, **k: limited.append((Path(cmd[1]).name, minutes)) or 0)
+    monkeypatch.setattr(uf.subprocess, "run", lambda cmd, **k: plain.append(Path(cmd[1]).name) or subprocess.CompletedProcess(cmd, 0))
+    monkeypatch.setattr(uf, "BASE_DIR", Path("/nonexistent-base"))
+    monkeypatch.setattr(uf, "GAP_DAYS", 0)
+    uf.update_forecast_runs({})
+    assert limited == [("fetch_ecmwf_extended.py", uf.DYNAMICAL_MINUTES), ("fetch_gefs_35day.py", uf.DYNAMICAL_MINUTES)]
+    assert plain == ["forecast_runs.py"]
+
+
+def test_a_child_that_never_answers_is_stopped_at_the_limit(monkeypatch):
+    import sys
+    import time
+    from crop_engine import proc
+    monkeypatch.setattr(proc, "POLL", 0.2)
+    t0 = time.time()
+    rc = uf.fetch_limited("extended range", [sys.executable, "-c", "import time; time.sleep(600)"], None, minutes=0.03)
+    assert rc is None and time.time() - t0 < 30
+
+
+def test_an_interrupted_extended_range_write_leaves_no_run_on_disk(monkeypatch, tmp_path):
+    """A run half written when the download is stopped must not count as "on disk" the next day."""
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    xr = pytest.importorskip("xarray")
+    spec2 = importlib.util.spec_from_file_location("fetch_ecmwf_extended", ROOT / "scripts" / "fetch_ecmwf_extended.py")
+    fx = importlib.util.module_from_spec(spec2)
+    spec2.loader.exec_module(fx)
+    monkeypatch.setattr(fx, "OUT_DIR", tmp_path)
+    init = pd.Timestamp("2026-12-19")
+    lat, lon = np.arange(7.5, -7.6, -1.5), np.arange(31.5, 43.6, 1.5)
+    ds = xr.Dataset({"precipitation_surface": (("init_time", "lead_time", "ensemble_member", "latitude", "longitude"),
+                                               np.full((1, 4, 3, len(lat), len(lon)), 1e-4, np.float32))},
+                    coords={"init_time": [init], "lead_time": pd.to_timedelta(np.arange(4), "D"),
+                            "ensemble_member": np.arange(3), "latitude": lat, "longitude": lon})
+    real = xr.Dataset.to_netcdf
+
+    def half(self, path, *a, **k):
+        Path(path).write_bytes(b"CDF half")
+        raise KeyboardInterrupt("stopped")
+    monkeypatch.setattr(xr.Dataset, "to_netcdf", half)
+    with pytest.raises(KeyboardInterrupt):
+        fx.fetch(ds, init)
+    assert not (tmp_path / "ext_tp_20261219_kenya.nc").exists()
+    monkeypatch.setattr(xr.Dataset, "to_netcdf", real)
+    out = fx.fetch(ds, init)                                   # the next day: fetched again, whole
+    with xr.open_dataset(out) as got:
+        assert got.precip.shape == (3, 3, len(lat), len(lon)) and float(got.precip.max()) == pytest.approx(8.64)

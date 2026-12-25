@@ -37,8 +37,10 @@ BOX = dict(s=-7.5, n=7.5, w=31.5, e=43.5)        # Kenya target grid plus one 1.
 
 
 def open_archive():
+    import socket
     import icechunk
     import pystac
+    socket.setdefaulttimeout(120)          # the catalog's reads (urllib); update_forecast limits the whole download
     col = pystac.Catalog.from_file("https://stac.dynamical.org/catalog.json").get_child(COLLECTION)
     repo = icechunk.Repository.open(icechunk.http_storage(col.assets["icechunk-https"].href))
     return xr.open_zarr(repo.readonly_session("main").store, chunks=None)
@@ -64,9 +66,11 @@ def fetch(ds, init):
                               "lat": pr.latitude.values, "lon": pr.longitude.values}, name="precip",
                       attrs={"units": "mm/day", "long_name": "daily precipitation (UTC day)"})
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp.nc")
     da.to_dataset().assign_attrs(
         source="ECMWF IFS extended-range ensemble via dynamical.org (CC-BY-4.0, ECMWF terms of use)",
-        init=f"{init:%Y%m%d}00", grid="1.5 deg native", bias_correction="none").to_netcdf(out)
+        init=f"{init:%Y%m%d}00", grid="1.5 deg native", bias_correction="none").to_netcdf(tmp)
+    tmp.replace(out)                        # never a half-written run "on disk" if the download is stopped
     print(f"  {out.name}: {vals.shape[0]} members, {str(times[0])[:10]} – {str(times[-1])[:10]}")
     return out
 
