@@ -2,8 +2,8 @@
 """
 AquaCrop and a second engine on the same observed seasons: the benchmark's seasons (climatology.json, 1993–2025 at
 every site, sown by each rule in that season's observed weather, re-sown after a failed establishment) simulated
-again with WOFOST (adapters/wofost_adapter.py, the default) or DSSAT (--engine dssat, adapters/dssat_adapter.py), and
-the two engines compared season by season. Their weather adds the ERA5-Land solar radiation, vapour pressure and wind
+again with WOFOST (adapters/wofost_adapter.py, the default), DSSAT (--engine dssat, adapters/dssat_adapter.py) or APSIM
+(--engine apsim, adapters/apsim_adapter.py: opt-in, not in the outlook), and the two engines compared season by season. Their weather adds the ERA5-Land solar radiation, vapour pressure and wind
 (crop_engine.data.era5land.site_met).
 
 Per site, crop and rule: the median yield (all seasons, a failure or no sowing counting zero), the failure rate
@@ -11,23 +11,25 @@ Per site, crop and rule: the median yield (all seasons, a failure or no sowing c
 rank correlation of the two engines' yields, their median days to harvest, and the yields against the Kiboko
 trials where there are some (crop_engine/yields targets).
 
-Output (not committed): outputs/crop_engine/verification/engines.json (WOFOST) or engines_dssat.json, and a table
-in the log. --water-balance mlwb runs WOFOST 7.3 with its multi-layer water balance (wofost_adapter) instead of
+Output (not committed): outputs/crop_engine/verification/engines.json (WOFOST), engines_dssat.json or
+engines_apsim.json (--out: another folder), and a table in the log. --water-balance mlwb runs WOFOST 7.3 with its multi-layer water balance (wofost_adapter) instead of
 7.2's classic one, into verification/engines_mlwb.json.
-Usage: python -m crop_engine.compare_engines --workers 3 [--engine dssat] [--sites ...] [--varieties ...]
-       [--years 1993 2025]
+Usage: python -m crop_engine.compare_engines --workers 3 [--engine dssat|apsim] [--sites ...] [--varieties ...]
+       [--years 1993 2025] [--out DIR]
 """
 import argparse
 import datetime as dt
 import json
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 from scipy.stats import spearmanr
 
 from crop_engine import config as C
 from crop_engine import run_outlook as ro
+from crop_engine.adapters import apsim_adapter as apa
 from crop_engine.adapters import dssat_adapter as dsa
 from crop_engine.adapters import wofost_adapter as wf
 from crop_engine.data import soil as soil_mod
@@ -109,10 +111,11 @@ def main():
     ap.add_argument("--rules", nargs="+", default=list(C.PLANTING_RULES))
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--water-balance", choices=["cwb", "cwb73", "mlwb"], default="cwb")
-    ap.add_argument("--engine", choices=["wofost", "dssat"], default="wofost", help="the second engine")
+    ap.add_argument("--engine", choices=["wofost", "dssat", "apsim"], default="wofost", help="the second engine")
+    ap.add_argument("--out", help="the output folder (default outputs/crop_engine/verification)")
     a = ap.parse_args()
-    eng = {"wofost": wf, "dssat": dsa}[a.engine]
-    label = {"wofost": "WOFOST", "dssat": "DSSAT"}[a.engine]
+    eng = {"wofost": wf, "dssat": dsa, "apsim": apa}[a.engine]
+    label = {"wofost": "WOFOST", "dssat": "DSSAT", "apsim": "APSIM"}[a.engine]
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     years = list(range(a.years[0], a.years[1] + 1))
@@ -122,6 +125,12 @@ def main():
             log(f"DSSAT is not installed ({dsa.EXE}): python -m crop_engine.adapters.dssat_adapter --install")
             return 1
         dsa.attach(varieties)
+    if a.engine == "apsim":
+        if not apa.installed():
+            log("APSIM is not available: set APSIM_EXE, or docker pull "
+                f"{(apa.settings().get('apsim') or {}).get('image')} (adapters/apsim_adapter.py)")
+            return 1
+        apa.attach(varieties)
     skipped = [vk for vk, v in varieties.items() if not eng.available(v)]
     varieties = {vk: v for vk, v in varieties.items() if eng.available(v)}
     if skipped:
@@ -155,14 +164,17 @@ def main():
                     f"{f(c['median_sown_t_ha']['aquacrop'])} {f(c['median_sown_t_ha'][e])} | "
                     f"{f(c['failure_rate']['aquacrop'])} {f(c['failure_rate'][e])} | {f(c['agree_on_failure'])}  | "
                     f"{f(c['spearman_sown'])}  | {d['aquacrop'] or 0:4.0f} {d[e] or 0:4.0f}")
-    OUT.mkdir(parents=True, exist_ok=True)
-    if a.engine == "dssat":
+    out_dir = Path(a.out) if a.out else OUT
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if a.engine == "apsim":
+        name, what = "engines_apsim.json", apa.describe() + ", adapters/apsim_adapter.py"
+    elif a.engine == "dssat":
         name, what = "engines_dssat.json", "DSSAT CSM 4.8 (CERES-Maize, CERES-Sorghum, CROPGRO-Dry bean), adapters/dssat_adapter.py"
     else:
         name = "engines.json" if a.water_balance == "cwb" else f"engines_{a.water_balance}.json"
         what = {"cwb": "Wofost72_WLP_CWB", "cwb73": "Wofost73_WLP_CWB", "mlwb": "Wofost73_WLP_MLWB"}[a.water_balance] \
             + " (PCSE), adapters/wofost_adapter.py"
-    (OUT / name).write_text(json.dumps({
+    (out_dir / name).write_text(json.dumps({
         "years": years, "created": dt.datetime.now().astimezone().isoformat(timespec="minutes"),
         "aquacrop": "the benchmark (climatology.json)", a.engine: what,
         "left_out": skipped, "sites": out, f"{a.engine}_seasons": wof}, indent=1), encoding="utf-8")
