@@ -1783,6 +1783,20 @@
      "days": 7
     }
    }
+  },
+  {
+   "run": "2026-12-26",
+   "file": "nwp_20261226.csv",
+   "models": {
+    "ecmwf_ens_median": {
+     "start": "2026-12-26",
+     "days": 15
+    },
+    "ecmwf_ifs025": {
+     "start": "2026-12-26",
+     "days": 9
+    }
+   }
   }
  ]
 }
