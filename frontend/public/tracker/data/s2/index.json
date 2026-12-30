@@ -1,6 +1,6 @@
 {
- "made": "2026-12-29T21:08+03:00",
- "through": "2026-12-29",
+ "made": "2026-12-31T00:40+03:00",
+ "through": "2026-12-31",
  "collection": "COPERNICUS/S2_SR_HARMONIZED",
  "clouds": "Cloud Score+ cs_cdf >= 0.6",
  "clear_min": 0.6,
@@ -56,9 +56,9 @@
    ],
    "hash": "c0f8e743a967",
    "file": "genco_ltd_maralal_samburu_farm.csv",
-   "views": 399,
+   "views": 400,
    "first": "2019-01-09",
-   "last": "2026-12-28",
+   "last": "2026-12-30",
    "complete": true
   },
   {
@@ -77,9 +77,9 @@
    ],
    "hash": "2231dabc6799",
    "file": "genco_ltd_tana_river_farm.csv",
-   "views": 151,
+   "views": 152,
    "first": "2019-03-12",
-   "last": "2026-12-05",
+   "last": "2026-12-30",
    "complete": false
   },
   {
@@ -98,9 +98,9 @@
    ],
    "hash": "5e41195b91cd",
    "file": "kalro_kiboko_makueni_farm.csv",
-   "views": 254,
+   "views": 255,
    "first": "2019-01-29",
-   "last": "2026-12-23",
+   "last": "2026-12-30",
    "complete": true
   },
   {
